@@ -102,7 +102,9 @@ const MAX_CACHED_LABELS = 256
 
 // Each instance owns its backend, codec cache, settings and streaming API.
 export default class Iconv<Bytes extends Uint8Array = Uint8Array> {
-  declare backend: Backend<Bytes>
+  // A private field, not an own property replaced later: deleting an own property
+  // would switch every instance to slow dictionary-mode property lookups.
+  #backend: Backend<Bytes> | undefined
   /** A cache of all loaded encoding definitions. */
   declare encodings: EncodingDefinitions<Bytes> | null
   /** A cache of initialized codec objects. */
@@ -134,14 +136,18 @@ export default class Iconv<Bytes extends Uint8Array = Uint8Array> {
     this.toEncoding = this.encode
     this.fromEncoding = this.decode
 
-    // Preserve the unconfigured core entry point and its helpful error message.
-    Object.defineProperty(this, "backend", {
-      configurable: true,
-      get () {
-        throw new Error("iconv-lite backend is not set. Please use iconv.setBackend().")
-      }
-    })
     if (backend !== undefined) this.setBackend(backend)
+  }
+
+  /** The backend that creates byte and string results. */
+  get backend (): Backend<Bytes> {
+    // Preserve the unconfigured core entry point and its helpful error message.
+    if (this.#backend === undefined) throw new Error("iconv-lite backend is not set. Please use iconv.setBackend().")
+    return this.#backend
+  }
+
+  set backend (backend: Backend<Bytes>) {
+    this.#backend = backend
   }
 
   /** Encodes a `string` into backend bytes, using the provided `encoding`. */
@@ -347,8 +353,7 @@ export default class Iconv<Bytes extends Uint8Array = Uint8Array> {
   }
 
   setBackend (backend: Backend<Bytes>) {
-    Reflect.deleteProperty(this, "backend")
-    this.backend = backend
+    this.#backend = backend
     this._codecDataCache = Object.create(null)
   }
 }

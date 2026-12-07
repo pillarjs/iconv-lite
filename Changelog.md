@@ -2,6 +2,8 @@
 
 ### 🚀 Improvements
 
+- Keep `Iconv` instances out of V8's slow dictionary mode. `setBackend()` deleted and recreated an own `backend` property, which slowed every call that reads instance state, such as `getCodec()` and `getEncoder()`. The backend now lives in a private field behind a `backend` accessor.
+
 - Initialize small pooled Node.js output buffers with `TypedArray#fill`, which skips `Buffer#fill`'s argument handling.
 
 - Speed up single-byte encoding, such as windows-1251, KOI8-R and windows-1252. ASCII-compatible codecs encode runs of 64 or more ASCII characters natively, and other characters take a tighter table loop that still emits one replacement per surrogate pair.
