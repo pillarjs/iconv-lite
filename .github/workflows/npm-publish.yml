@@ -1,0 +1,79 @@
+name: Publish package to npm
+
+on:
+  release:
+    types: [created]
+
+concurrency:
+  group: "${{ github.workflow }} ✨ ${{ github.ref }}"
+  cancel-in-progress: false
+
+permissions:
+  contents: read
+
+jobs:
+  publish:
+    name: Publish to npm
+    runs-on: ubuntu-latest
+    permissions:
+      contents: read
+      id-token: write
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "lts/*"
+          registry-url: "https://registry.npmjs.org"
+
+      # npm stage publish requires npm >= 11.15.0
+      - name: Upgrade npm
+        run: npm install -g npm@latest
+
+      # Prerelease versions must be published with an explicit dist-tag, otherwise
+      # npm refuses them. Every prerelease (alpha, beta, rc) goes to the existing
+      # `next` dist-tag; stable versions go to `latest`.
+      - name: Resolve dist-tag
+        id: dist-tag
+        env:
+          RELEASE_TAG: ${{ github.event.release.tag_name }}
+          RELEASE_PRERELEASE: ${{ github.event.release.prerelease }}
+        run: |
+          version="$(node -p 'require("./package.json").version')"
+
+          if [ "$RELEASE_TAG" != "v$version" ]; then
+            echo "::error::Release tag '$RELEASE_TAG' does not match package.json version 'v$version'"
+            exit 1
+          fi
+
+          case "$version" in
+            *-*)
+              tag="next"
+              if [ "$RELEASE_PRERELEASE" != "true" ]; then
+                echo "::error::Version '$version' is a prerelease, but the GitHub release is not marked as pre-release"
+                exit 1
+              fi
+              ;;
+            *)
+              tag="latest"
+              if [ "$RELEASE_PRERELEASE" = "true" ]; then
+                echo "::error::Version '$version' is stable, but the GitHub release is marked as pre-release"
+                exit 1
+              fi
+              ;;
+          esac
+
+          echo "Publishing $version with dist-tag '$tag'"
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+
+      # Installs dev dependencies; the `prepare` script builds dist/.
+      - name: Install dependencies
+        run: npm ci
+
+      - name: Stage publish to npm
+        env:
+          DIST_TAG: ${{ steps.dist-tag.outputs.tag }}
+        run: npm stage publish --tag "$DIST_TAG"
