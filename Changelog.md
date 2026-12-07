@@ -2,6 +2,8 @@
 
 ### 🚀 Improvements
 
+- Initialize small pooled Node.js output buffers with `TypedArray#fill`, which skips `Buffer#fill`'s argument handling.
+
 - Speed up single-byte encoding, such as windows-1251, KOI8-R and windows-1252. ASCII-compatible codecs encode runs of 64 or more ASCII characters natively, and other characters take a tighter table loop that still emits one replacement per surrogate pair.
 
 - Return fully written encoder output in Node.js as is, instead of creating another `Buffer` view over it.

@@ -2,6 +2,8 @@
 import type { Backend } from "../lib/iconv.js"
 import { isAscii } from "node:buffer"
 
+const fillBytes = Uint8Array.prototype.fill as (this: Buffer, value: number) => Buffer
+
 export default {
   isAscii,
   encodeUtf16 (str, bigEndian) {
@@ -26,7 +28,8 @@ export default {
     // Buffer is also a Uint8Array, so callers can write into it directly.
     // Pool small allocations and initialize every byte before returning them.
     // This also avoids materializing a separate backing store in bytesToResult.
-    if (numBytes <= 1024) return Buffer.allocUnsafe(numBytes).fill(fill ?? 0)
+    // TypedArray fill skips Buffer#fill's argument handling, which dominates for short output.
+    if (numBytes <= 1024) return fillBytes.call(Buffer.allocUnsafe(numBytes), fill ?? 0)
     return Buffer.alloc(numBytes, fill)
   },
   bytesToResult (bytes, finalLen) {
