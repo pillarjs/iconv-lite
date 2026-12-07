@@ -76,15 +76,18 @@ class IconvTextDecoder {
         this._decoder = iconv.getDecoder(this._name, { stripBOM: !this.ignoreBOM, fatal: this.fatal })
       }
       const result = this._decoder.write(buf)
-      return stream ? result : result + (this._decoder.end() || "")
+      if (stream) return result
+      const end = this._decoder.end() || ""
+      this._decoder = null
+      return result + end
     } catch (e) {
+      // decode() resets the decoder whenever it throws, even in streaming mode,
+      // so no partial state (e.g. an ISO-2022-JP mode switch) survives an error.
+      this._decoder = null
       // In fatal mode iconv throws a TypeError; rethrow it as the test realm's TypeError so
       // assert_throws_js (which checks cross-realm instanceof) accepts it.
       if (e instanceof TypeError) throw new RealmTypeError(e.message)
       throw e
-    } finally {
-      // Final calls reset the decoder and BOM state, even when decoding throws.
-      if (!stream) this._decoder = null
     }
   }
 }
