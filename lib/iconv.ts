@@ -98,6 +98,8 @@ export interface Backend<Bytes extends Uint8Array = Uint8Array> {
 /** The public API, derived from the shared implementation without its private members. */
 export interface WebIconv<Bytes extends Uint8Array = Uint8Array> extends Pick<Iconv<Bytes>, keyof Iconv<Bytes>> {}
 
+const MAX_CACHED_LABELS = 256
+
 // Each instance owns its backend, codec cache, settings and streaming API.
 export default class Iconv<Bytes extends Uint8Array = Uint8Array> {
   declare backend: Backend<Bytes>
@@ -105,6 +107,12 @@ export default class Iconv<Bytes extends Uint8Array = Uint8Array> {
   declare encodings: EncodingDefinitions<Bytes> | null
   /** A cache of initialized codec objects. */
   declare _codecDataCache: Record<string, Codec<Bytes>>
+  /** `_codecDataCache` keys by the label callers pass, so repeated labels skip normalization. */
+  #labelKeys = new Map<string, string>()
+  /** The registry `#labelKeys` was resolved against. */
+  #labelRegistry: EncodingDefinitions<Bytes> | null = null
+  /** The `_codecDataCache` key of the codec `#resolveCodec` returned last. */
+  #resolvedKey = ""
   /** Legacy alias for {@link Iconv.encode}. */
   declare readonly toEncoding: Iconv<Bytes>["encode"]
   /** Legacy alias for {@link Iconv.decode}. */
@@ -191,20 +199,39 @@ export default class Iconv<Bytes extends Uint8Array = Uint8Array> {
    * @throws If the `encoding` is not recognized.
    */
   getCodec (encoding: Encoding): Codec<Bytes> {
-    if (!this.encodings) {
-      this.encodings = getEncodings()
+    // Labels seen before, such as "windows-1251", need no normalization on each call.
+    // Codecs stay in _codecDataCache, so replacing it or the backend still takes effect.
+    if (typeof encoding === "string" && this.encodings === this.#labelRegistry) {
+      const key = this.#labelKeys.get(encoding)
+      const codec = key === undefined ? undefined : this._codecDataCache[key]
+      if (codec) return codec
     }
 
-    // Canonical labels already in the cache need no normalization on each call.
+    const codec = this.#resolveCodec(encoding)
     if (typeof encoding === "string") {
-      const exact = this._codecDataCache[encoding]
-      if (exact && /^[a-z0-9]+$/.test(encoding)) return exact
+      // A label may resolve differently after the registry changes.
+      if (this.#labelRegistry !== this.encodings) {
+        this.#labelKeys.clear()
+        this.#labelRegistry = this.encodings
+      }
+      // Bound the cache: arbitrary spellings of a label must not grow it without limit.
+      if (this.#labelKeys.size < MAX_CACHED_LABELS) this.#labelKeys.set(encoding, this.#resolvedKey)
+    }
+    return codec
+  }
+
+  #resolveCodec (encoding: Encoding): Codec<Bytes> {
+    if (!this.encodings) {
+      this.encodings = getEncodings()
     }
 
     // Canonicalize encoding name: strip all non-alphanumeric chars and appended year.
     let enc = canonicalizeEncoding(encoding)
     const cached = this._codecDataCache[enc]
-    if (cached) return cached
+    if (cached) {
+      this.#resolvedKey = enc
+      return cached
+    }
 
     // Traverse this.encodings to find actual codec.
     let codecOptions = {} as CodecOptions
@@ -216,7 +243,10 @@ export default class Iconv<Bytes extends Uint8Array = Uint8Array> {
       // An alias with options needs its own codec, even if its base is cached.
       let codec = optionsName === undefined && this._codecDataCache[enc]
 
-      if (codec) { return codec }
+      if (codec) {
+        this.#resolvedKey = enc
+        return codec
+      }
 
       const codecDef = this.encodings[enc]
 
@@ -246,6 +276,7 @@ export default class Iconv<Bytes extends Uint8Array = Uint8Array> {
           }
 
           this._codecDataCache[codecOptions.encodingName] = codec // Save it to be reused later.
+          this.#resolvedKey = codecOptions.encodingName
           return codec
         }
 
