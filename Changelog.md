@@ -2,6 +2,8 @@
 
 ### 🚀 Improvements
 
+- Speed up single-byte encoding, such as windows-1251, KOI8-R and windows-1252. ASCII-compatible codecs encode runs of 64 or more ASCII characters natively, and other characters take a tighter table loop that still emits one replacement per surrogate pair.
+
 - Return fully written encoder output in Node.js as is, instead of creating another `Buffer` view over it.
 
 - Cache resolved encoding labels per instance, so repeated labels that need normalization, such as `windows-1251` or `Shift_JIS`, are no longer lowercased and stripped on every call. Replacing `_codecDataCache`, calling `setBackend()` or `addEncoding()` still takes effect.

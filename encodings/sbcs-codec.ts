@@ -4,10 +4,16 @@ import { getDefaultCharUnicode } from "../lib/decoding.js"
 
 interface SBCSOptions { encodingName: string, type?: string, chars: string }
 
+// Shorter strings are cheaper to encode in the table loop than to scan first.
+const ASCII_RUN_LENGTH = 64
+const NON_ASCII = /[\u0080-\uFFFF]/
+
 class SBCSCodec {
   declare decodeBuf: Uint16Array
   declare encodingName: string
   declare encodeBuf: Uint8Array
+  declare unitTable: Uint8Array
+  declare asciiCompatible: boolean
 
   constructor (codecOptions: SBCSOptions, iconv: WebIconv) {
     if (!codecOptions) {
@@ -43,6 +49,28 @@ class SBCSCodec {
       if (code !== 0xFFFD) encodeBuf[code] = i
     }
     this.encodeBuf = encodeBuf
+
+    // The encoder's inner loop leaves only on DEFAULT_CHAR_BYTE, so lead surrogates must map to it.
+    // Only a custom table can map one; give it a copy instead of changing the shared table.
+    let unitTable = encodeBuf
+    for (let code = 0xD800; code < 0xDC00; code++) {
+      if (encodeBuf[code] !== DEFAULT_CHAR_BYTE) {
+        unitTable = encodeBuf.slice()
+        unitTable.fill(DEFAULT_CHAR_BYTE, 0xD800, 0xDC00)
+        break
+      }
+    }
+    this.unitTable = unitTable
+
+    // ASCII runs can use native encoding only when every ASCII character round-trips as itself.
+    let asciiCompatible = true
+    for (let i = 0; i < 0x80; i++) {
+      if (decodeBuf[i] !== i || encodeBuf[i] !== i) {
+        asciiCompatible = false
+        break
+      }
+    }
+    this.asciiCompatible = asciiCompatible
   }
 
   get encoder () { return SBCSEncoder }
@@ -60,16 +88,20 @@ class SBCSCodec {
 class SBCSEncoder<Bytes extends Uint8Array> {
   declare backend: Backend<Bytes>
   declare encodeBuf: Uint8Array
+  declare unitTable: Uint8Array
   declare decodeBuf: Uint16Array
 
   #defaultCharByte: number
   #handler: EncodingHandler | undefined
   #pendingSurrogate = false
+  #asciiCompatible: boolean
 
   constructor (opts: EncodeOptions | undefined, codec: SBCSCodec, backend: Backend<Bytes>) {
     this.backend = backend
     this.encodeBuf = codec.encodeBuf
+    this.unitTable = codec.unitTable
     this.decodeBuf = codec.decodeBuf
+    this.#asciiCompatible = codec.asciiCompatible
     this.#defaultCharByte = getDefaultCharByte(opts)
     if (typeof opts?.invalidCharHandler === "function") {
       this.#handler = new EncodingHandler(opts.invalidCharHandler, codec.encodingName)
@@ -77,37 +109,60 @@ class SBCSEncoder<Bytes extends Uint8Array> {
   }
 
   write (str: string) {
-    if (!this.#handler) {
-      const bytes = this.backend.allocBytes(str.length + Number(this.#pendingSurrogate))
-      const encodeBuf = this.encodeBuf
-      let offset = 0
-      let length = 0
-      if (this.#pendingSurrogate && str.length > 0) {
-        this.#pendingSurrogate = false
-        bytes[length++] = this.#defaultCharByte
-        if ((str.charCodeAt(0) & 0xFC00) === 0xDC00) offset++
-      }
-      for (; offset < str.length; offset++) {
-        const code = str.charCodeAt(offset)
-        if ((code & 0xFC00) === 0xD800) {
-          if (offset + 1 === str.length) {
-            this.#pendingSurrogate = true
-            break
-          }
-          // One replacement per surrogate pair.
-          if ((str.charCodeAt(offset + 1) & 0xFC00) === 0xDC00) offset++
-          bytes[length++] = this.#defaultCharByte
-          continue
-        }
-        const byte = encodeBuf[code]
-        bytes[length++] = byte !== DEFAULT_CHAR_BYTE || (code !== 0xFFFD && code === this.decodeBuf[DEFAULT_CHAR_BYTE])
-          ? byte
-          : this.#defaultCharByte
-      }
-      return this.backend.bytesToResult(bytes, length)
-    }
+    if (this.#handler) return this.#writeWithHandler(str, false)
 
-    return this.#writeWithHandler(str, false)
+    // Long ASCII runs use the backend's native encoder; its output equals this codec's for ASCII.
+    if (str.length >= ASCII_RUN_LENGTH && this.#asciiCompatible && !this.#pendingSurrogate) {
+      const nonAscii = str.search(NON_ASCII)
+      if (nonAscii === -1) return this.backend.encodeString(str, "utf8")
+      if (nonAscii >= ASCII_RUN_LENGTH) {
+        const prefix = this.backend.encodeString(str.slice(0, nonAscii), "utf8")
+        return this.backend.concatByteResults([prefix, this.#writeUnits(str.slice(nonAscii))])
+      }
+    }
+    return this.#writeUnits(str)
+  }
+
+  #writeUnits (str: string) {
+    const strLength = str.length
+    const bytes = this.backend.allocBytes(strLength + Number(this.#pendingSurrogate))
+    const unitTable = this.unitTable
+    const defaultCharByte = this.#defaultCharByte
+    let offset = 0
+    let length = 0
+    if (this.#pendingSurrogate && strLength > 0) {
+      this.#pendingSurrogate = false
+      bytes[length++] = defaultCharByte
+      if ((str.charCodeAt(0) & 0xFC00) === 0xDC00) offset++
+    }
+    while (offset < strLength) {
+      // Mapped characters take the tight loop, where output trails input by a constant.
+      const shift = length - offset
+      let code = 0
+      for (; offset < strLength; offset++) {
+        code = str.charCodeAt(offset)
+        const byte = unitTable[code]
+        if (byte === DEFAULT_CHAR_BYTE) break
+        bytes[offset + shift] = byte
+      }
+      length = offset + shift
+      if (offset === strLength) break
+
+      // DEFAULT_CHAR_BYTE marks "?" itself, unassigned characters and lead surrogates.
+      if ((code & 0xFC00) === 0xD800) {
+        if (offset + 1 === strLength) {
+          this.#pendingSurrogate = true
+          break
+        }
+        // One replacement per surrogate pair.
+        if ((str.charCodeAt(offset + 1) & 0xFC00) === 0xDC00) offset++
+        bytes[length++] = defaultCharByte
+      } else {
+        bytes[length++] = code !== 0xFFFD && code === this.decodeBuf[DEFAULT_CHAR_BYTE] ? DEFAULT_CHAR_BYTE : defaultCharByte
+      }
+      offset++
+    }
+    return this.backend.bytesToResult(bytes, length)
   }
 
   #isRepresentable (char: string) {
