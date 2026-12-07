@@ -27,3 +27,7 @@ updates:
           - "vite"
       development:
         dependency-type: development
+      security:
+        applies-to: security-updates
+        patterns:
+          - "*"
