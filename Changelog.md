@@ -2,6 +2,8 @@
 
 ### 🚀 Improvements
 
+- Return fully written encoder output in Node.js as is, instead of creating another `Buffer` view over it.
+
 - Cache resolved encoding labels per instance, so repeated labels that need normalization, such as `windows-1251` or `Shift_JIS`, are no longer lowercased and stripped on every call. Replacing `_codecDataCache`, calling `setBackend()` or `addEncoding()` still takes effect.
 
 ## 1.0.0-beta.2

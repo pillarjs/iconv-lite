@@ -19,6 +19,18 @@ describe("Node backend byte output", function () {
       assert.deepEqual(result, Buffer.from([0x80, 0x81, 0x82].slice(0, written)))
     })
   }
+
+  it("returns a fully written Buffer without creating a view", function () {
+    for (const length of [1, 32, 1024, 1025]) {
+      const bytes = backend.allocBytes(length, 0x41)
+      assert.equal(backend.bytesToResult(bytes, length), bytes)
+    }
+    // Other byte arrays still become Buffers.
+    const array = new Uint8Array([1, 2, 3])
+    const result = backend.bytesToResult(array, 3)
+    assert.ok(Buffer.isBuffer(result))
+    assert.deepEqual(result, Buffer.from([1, 2, 3]))
+  })
 })
 
 describe("Node backend character output", function () {

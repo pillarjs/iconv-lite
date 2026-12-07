@@ -32,6 +32,8 @@ export default {
   bytesToResult (bytes, finalLen) {
     // Do not retain the backing allocation when no bytes were produced.
     if (finalLen === 0) return Buffer.alloc(0)
+    // Encoders allocate fresh bytes per call, so a fully written Buffer needs no extra view.
+    if (finalLen === bytes.length && Buffer.isBuffer(bytes)) return bytes
     return Buffer.from(bytes.buffer, bytes.byteOffset, finalLen)
   },
   concatByteResults (bufs) {
