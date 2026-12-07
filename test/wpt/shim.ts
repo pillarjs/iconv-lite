@@ -42,7 +42,10 @@ let RealmTypeError = TypeError
 
 function toUint8Array (input?: AllowSharedBufferSource | null) {
   if (input == null) return new Uint8Array()
-  if (ArrayBuffer.isView(input)) return new Uint8Array(input.buffer, input.byteOffset, input.byteLength)
+  const isView = ArrayBuffer.isView(input)
+  // A detached buffer contributes no bytes, even for a view whose offset can no longer be read.
+  if ((isView ? input.buffer : input).byteLength === 0) return new Uint8Array()
+  if (isView) return new Uint8Array(input.buffer, input.byteOffset, input.byteLength)
   return new Uint8Array(input) // ArrayBuffer
 }
 
@@ -69,8 +72,9 @@ class IconvTextDecoder {
   }
 
   decode (input?: AllowSharedBufferSource | null, options: TextDecodeOptions = {}) {
-    const buf = Buffer.from(toUint8Array(input))
+    // Convert the options before copying input: a getter can transfer the buffer.
     const stream = Boolean(options.stream)
+    const buf = Buffer.from(toUint8Array(input))
     try {
       if (!this._decoder) {
         this._decoder = iconv.getDecoder(this._name, { stripBOM: !this.ignoreBOM, fatal: this.fatal })
