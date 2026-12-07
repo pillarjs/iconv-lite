@@ -71,6 +71,8 @@ export interface EncoderStream<Bytes extends Uint8Array = Buffer, CanCancel exte
   write(str: string): CanCancel extends true ? Bytes | null : Bytes;
   /** Flushes buffered characters. A cancelling handler may return `null` here too. */
   end(): (CanCancel extends true ? Bytes | null : Bytes) | undefined;
+  /** Optional complete-input fast path, used by encode() instead of write()/end(). */
+  encode?(str: string): CanCancel extends true ? Bytes | null : Bytes;
 }
 
 export interface DecoderStream {
@@ -159,6 +161,8 @@ export default class Iconv<Bytes extends Uint8Array = Uint8Array> {
     }
 
     const encoder = this.getEncoder(encoding, options)
+    // Codecs with a complete-input path can avoid streaming state and concatenation.
+    if (encoder.encode) return encoder.encode(str)
 
     const res = encoder.write(str)
     if (res === null) return null

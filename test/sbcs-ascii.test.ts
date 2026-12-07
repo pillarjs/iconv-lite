@@ -60,3 +60,31 @@ describe("SBCS ASCII blocks", function () {
     expect(utils.hex(iconv.encode("\uD801\uDC02", "windows-1251"))).toBe("3f")
   })
 })
+
+describe("SBCS complete-input encode", function () {
+  it("matches write() followed by end()", function () {
+    for (const text of ["", "A", "Жя", "\uD83D", "A\uD83D", "\uD83D\uDE00", "\uDE00A", "A".repeat(64) + "\uD83D", "Ж".repeat(100) + "\uD83D"]) {
+      for (const options of [undefined, { defaultCharByte: 0x21 }, { invalidCharHandler: () => "*" }]) {
+        const streamed = iconv.getEncoder("windows-1251", options)
+        const parts = [streamed.write(text), streamed.end()]
+        const expected = utils.hex(utils.bytes(parts.flatMap(part => part ? [...part] : [])))
+        const encoder = iconv.getEncoder("windows-1251", options)
+        expect(utils.hex(encoder.encode!(text))).toBe(expected)
+        expect(utils.hex(iconv.encode(text, "windows-1251", options))).toBe(expected)
+      }
+    }
+  })
+
+  it("replaces a lead surrogate left pending by an earlier write()", function () {
+    const encoder = iconv.getEncoder("windows-1251", { defaultCharByte: 0x21 })
+    expect(encoder.write("A\uD83D")).toStrictEqual(utils.bytes("41"))
+    expect(utils.hex(encoder.encode!(""))).toBe("21")
+    const pair = iconv.getEncoder("windows-1251", { defaultCharByte: 0x21 })
+    expect(pair.write("\uD83D")).toStrictEqual(utils.bytes([]))
+    expect(utils.hex(pair.encode!("\uDE00B"))).toBe("21 42")
+  })
+
+  it("returns null when an invalidCharHandler cancels", function () {
+    expect(iconv.encode("A中", "windows-1251", { invalidCharHandler: () => true })).toBeNull()
+  })
+})

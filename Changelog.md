@@ -2,6 +2,8 @@
 
 ### 🚀 Improvements
 
+- Add an optional complete-input `encode()` to encoder streams, which `iconv.encode()` uses instead of `write()` and `end()`. Single-byte codecs implement it.
+
 - Keep `Iconv` instances out of V8's slow dictionary mode. `setBackend()` deleted and recreated an own `backend` property, which slowed every call that reads instance state, such as `getCodec()` and `getEncoder()`. The backend now lives in a private field behind a `backend` accessor.
 
 - Initialize small pooled Node.js output buffers with `TypedArray#fill`, which skips `Buffer#fill`'s argument handling.

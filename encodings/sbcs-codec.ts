@@ -110,27 +110,37 @@ class SBCSEncoder<Bytes extends Uint8Array> {
 
   write (str: string) {
     if (this.#handler) return this.#writeWithHandler(str, false)
+    return this.#encode(str, false)
+  }
 
+  /** Encodes complete input: equivalent to write(str) followed by end(), in one result. */
+  encode (str: string) {
+    if (this.#handler) return this.#writeWithHandler(str, true)
+    return this.#encode(str, true)
+  }
+
+  #encode (str: string, final: boolean) {
     // Long ASCII runs use the backend's native encoder; its output equals this codec's for ASCII.
     if (str.length >= ASCII_RUN_LENGTH && this.#asciiCompatible && !this.#pendingSurrogate) {
       const nonAscii = str.search(NON_ASCII)
       if (nonAscii === -1) return this.backend.encodeString(str, "utf8")
       if (nonAscii >= ASCII_RUN_LENGTH) {
         const prefix = this.backend.encodeString(str.slice(0, nonAscii), "utf8")
-        return this.backend.concatByteResults([prefix, this.#writeUnits(str.slice(nonAscii))])
+        return this.backend.concatByteResults([prefix, this.#encodeUnits(str.slice(nonAscii), final)])
       }
     }
-    return this.#writeUnits(str)
+    return this.#encodeUnits(str, final)
   }
 
-  #writeUnits (str: string) {
+  #encodeUnits (str: string, final: boolean) {
     const strLength = str.length
     const bytes = this.backend.allocBytes(strLength + Number(this.#pendingSurrogate))
     const unitTable = this.unitTable
     const defaultCharByte = this.#defaultCharByte
     let offset = 0
     let length = 0
-    if (this.#pendingSurrogate && strLength > 0) {
+    // A lead surrogate left by an earlier write() is replaced once its successor is known.
+    if (this.#pendingSurrogate && (strLength > 0 || final)) {
       this.#pendingSurrogate = false
       bytes[length++] = defaultCharByte
       if ((str.charCodeAt(0) & 0xFC00) === 0xDC00) offset++
@@ -151,7 +161,9 @@ class SBCSEncoder<Bytes extends Uint8Array> {
       // DEFAULT_CHAR_BYTE marks "?" itself, unassigned characters and lead surrogates.
       if ((code & 0xFC00) === 0xD800) {
         if (offset + 1 === strLength) {
-          this.#pendingSurrogate = true
+          // Complete input has no successor to wait for.
+          if (final) bytes[length++] = defaultCharByte
+          else this.#pendingSurrogate = true
           break
         }
         // One replacement per surrogate pair.
