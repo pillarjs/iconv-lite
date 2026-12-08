@@ -39,6 +39,7 @@ A `> [!REQUIRED]` callout under a heading makes the whole section **mandatory**:
 
 - **Simplicity first.** Write the minimum that solves the ask: no unrequested feature, no abstraction for single-use code, no error handling for impossible cases. Performance outranks size: on a hot path, longer code that measurably saves CPU or allocations wins, but weigh the gain against the code it costs.
 - **Always look for the faster way.** Performance is the first project value: never settle for the first working version of hot code. Check how the existing fast paths in `encodings/` and `backends/` do it, and measure before choosing. **The web backend matters as much as Node**: a Node-only fast path doesn't finish the job; find the fastest way with web APIs too (`TextDecoder`, `TypedArray` methods) for `backends/web.ts` and the codecs it runs.
+- **Keep the package small.** Every byte ships to browsers. Prefer compact data (VLQ or chunk tables over expanded arrays, computed ranges over listed ones), reuse existing helpers and tables, and add no runtime dependency. Run `npm run size` and report the size change in the PR; a speedup that grows the bundle must show the gain is worth the bytes.
 - **Surgical changes.** Every changed line traces to the request. Don't "improve" adjacent code, comments or formatting; match the existing style. Remove what your change made unused.
 - **Push back.** Say when a simpler approach exists or the request looks wrong.
 
