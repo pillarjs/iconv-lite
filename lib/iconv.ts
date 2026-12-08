@@ -366,5 +366,5 @@ export default class Iconv<Bytes extends Uint8Array = Uint8Array> {
 
 // Some environments, such as browsers, may not load JavaScript files as UTF-8
 if ("Ā".charCodeAt(0) !== 0x100) {
-  console.error("iconv-lite warning: js files use non-utf8 encoding. See https://github.com/pillarjs/iconv-lite/blob/master/docs/working-with-encodings.md#serve-bundles-as-utf-8 for more info.")
+  console.error("iconv-lite warning: js files use non-utf8 encoding. See https://github.com/pillarjs/iconv-lite/blob/HEAD/docs/working-with-encodings.md#serve-bundles-as-utf-8 for more info.")
 }
