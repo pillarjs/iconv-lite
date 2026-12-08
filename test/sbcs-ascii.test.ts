@@ -61,6 +61,50 @@ describe("SBCS ASCII blocks", function () {
   })
 })
 
+describe("SBCS ASCII decoding", function () {
+  // The last three remap ASCII bytes, so their decoders must not use native ASCII decoding.
+  for (const encoding of ["windows-1251", "koi8-r", "windows-1252", "cp437", "cp864", "iso646jp", "viscii"]) {
+    it(`${encoding} decodes ASCII controls around the fast-path threshold, including offset views`, function () {
+      for (const length of [63, 64, 65, 127, 128, 129, 1024]) {
+        const bytes = Array.from({ length }, (_, i) => i % 128)
+        // Single bytes are below the threshold, so they always use the table.
+        const expected = bytes.map(byte => iconv.decode(utils.bytes([byte]), encoding)).join("")
+        const padded = new Uint8Array(length + 6).fill(0xFF)
+        padded.set(bytes, 3)
+        expect(iconv.decode(utils.bytes(bytes), encoding)).toBe(expected)
+        expect(iconv.decode(padded.subarray(3, 3 + length), encoding)).toBe(expected)
+      }
+    })
+  }
+
+  it("uses the table for ASCII bytes that a codec remaps", function () {
+    expect(iconv.decode(utils.bytes("41 ".repeat(64) + "5c 41"), "iso646jp")).toBe("A".repeat(64) + "\u00A5A")
+  })
+
+  it("decodes non-ASCII bytes before, after and between ASCII blocks", function () {
+    for (const prefixLength of [0, 1, 63, 64, 128]) {
+      const bytes = utils.bytes("41 ".repeat(prefixLength) + "c6 " + "41 ".repeat(128) + "ff")
+      expect(iconv.decode(bytes, "windows-1251")).toBe("A".repeat(prefixLength) + "Ж" + "A".repeat(128) + "я")
+    }
+  })
+
+  it("applies fatal mode and defaultCharUnicode after an ASCII prefix", function () {
+    // 0xAA is unassigned in windows-1253.
+    const bytes = utils.bytes("41 ".repeat(64) + "aa 41")
+    expect(iconv.decode(bytes, "windows-1253")).toBe("A".repeat(64) + "\uFFFDA")
+    expect(iconv.decode(bytes, "windows-1253", { defaultCharUnicode: "<?>" })).toBe("A".repeat(64) + "<?>A")
+    expect(() => iconv.decode(bytes, "windows-1253", { fatal: true })).toThrow(TypeError)
+    expect(iconv.decode(utils.bytes("41 ".repeat(128)), "windows-1253", { fatal: true })).toBe("A".repeat(128))
+  })
+
+  it("decodes streamed ASCII blocks", function () {
+    const decoder = iconv.getDecoder("windows-1251")
+    expect(decoder.write(utils.bytes("41 ".repeat(100)))).toBe("A".repeat(100))
+    expect(decoder.write(utils.bytes("c6 " + "42 ".repeat(100)))).toBe("Ж" + "B".repeat(100))
+    expect(decoder.end()).toBeUndefined()
+  })
+})
+
 describe("SBCS complete-input encode", function () {
   it("matches write() followed by end()", function () {
     for (const text of ["", "A", "Жя", "\uD83D", "A\uD83D", "\uD83D\uDE00", "\uDE00A", "A".repeat(64) + "\uD83D", "Ж".repeat(100) + "\uD83D"]) {

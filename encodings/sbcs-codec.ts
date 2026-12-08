@@ -1,6 +1,6 @@
 import type { Backend, WebIconv, EncodeOptions, DecodeOptions } from "../lib/iconv.js"
 import { EncodingHandler, EncodingBuffer, getDefaultCharByte, DEFAULT_CHAR_BYTE } from "../lib/encoding-handler.js"
-import { getDefaultCharUnicode } from "../lib/decoding.js"
+import { getDefaultCharUnicode, asciiPrefixLength } from "../lib/decoding.js"
 
 interface SBCSOptions { encodingName: string, type?: string, chars: string }
 
@@ -14,6 +14,7 @@ class SBCSCodec {
   declare encodeBuf: Uint8Array
   declare unitTable: Uint8Array
   declare asciiCompatible: boolean
+  declare asciiDecodes: boolean
 
   constructor (codecOptions: SBCSOptions, iconv: WebIconv) {
     if (!codecOptions) {
@@ -62,14 +63,15 @@ class SBCSCodec {
     }
     this.unitTable = unitTable
 
-    // ASCII runs can use native encoding only when every ASCII character round-trips as itself.
+    // ASCII runs can use native conversions only when ASCII bytes decode to themselves,
+    // and, for encoding, ASCII characters also encode back to those bytes.
+    let asciiDecodes = true
     let asciiCompatible = true
     for (let i = 0; i < 0x80; i++) {
-      if (decodeBuf[i] !== i || encodeBuf[i] !== i) {
-        asciiCompatible = false
-        break
-      }
+      if (decodeBuf[i] !== i) asciiDecodes = asciiCompatible = false
+      else if (encodeBuf[i] !== i) asciiCompatible = false
     }
+    this.asciiDecodes = asciiDecodes
     this.asciiCompatible = asciiCompatible
   }
 
@@ -227,9 +229,11 @@ class SBCSDecoder {
   declare fatal: boolean
   declare encodingName: string
   #defaultCharUnicode: string
+  #asciiDecodes: boolean
 
   constructor (opts: DecodeOptions | undefined, codec: SBCSCodec, backend: Backend) {
     this.decodeBuf = codec.decodeBuf
+    this.#asciiDecodes = codec.asciiDecodes
     this.backend = backend
     this.fatal = !!opts?.fatal
     this.encodingName = codec.encodingName
@@ -237,6 +241,23 @@ class SBCSDecoder {
   }
 
   write (buf: Uint8Array) {
+    // Long ASCII runs decode natively: ASCII bytes are never invalid or replaced.
+    // Checking the first run first keeps mixed text from paying for a full scan.
+    if (buf.length >= ASCII_RUN_LENGTH && this.#asciiDecodes && !Array.isArray(buf) &&
+        asciiPrefixLength(buf, ASCII_RUN_LENGTH) === ASCII_RUN_LENGTH) {
+      if (buf[buf.length - 1] < 0x80 && this.backend.isAscii?.(buf)) {
+        return this.backend.decodeBytes(buf, "binary")
+      }
+      const asciiLength = asciiPrefixLength(buf)
+      if (asciiLength === buf.length) return this.backend.decodeBytes(buf, "binary")
+      if (asciiLength >= ASCII_RUN_LENGTH) {
+        return this.backend.decodeBytes(buf.subarray(0, asciiLength), "binary") + this.#decodeBytes(buf.subarray(asciiLength))
+      }
+    }
+    return this.#decodeBytes(buf)
+  }
+
+  #decodeBytes (buf: Uint8Array) {
     const decodeBuf = this.decodeBuf
     const chars = this.backend.allocRawChars(buf.length)
 
