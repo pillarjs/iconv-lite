@@ -10,6 +10,12 @@ export default {
     const bytes = Buffer.from(str, "utf16le")
     return bigEndian ? bytes.swap16() : bytes
   },
+  decodeUtf16 (bytes, bigEndian) {
+    // Swap a copy: the input belongs to the caller.
+    if (bigEndian) return Buffer.from(bytes).swap16().toString("ucs2")
+    const buf = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
+    return buf.toString("ucs2")
+  },
   // Keep the internal encodings on Node's native conversion paths.
   encodeString (str, encoding) {
     return Buffer.from(str, encoding)
