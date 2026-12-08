@@ -31,12 +31,14 @@ A `> [!REQUIRED]` callout under a heading makes the whole section **mandatory**:
 - **Steps**, each with its check: `1. [step] → verify: [check]`.
 - **Assumptions and open questions**: never pick silently between readings that lead to different work. When missing information could waste the work, ask one specific question and wait; otherwise state the assumption and flag it in the report.
 - **Critique of the solution**: name its weakest points (a missed input, a hot-path cost, a WHATWG divergence, a bundle-size cost) and at least one real alternative, compared on evidence, not taste.
+- **The fastest approach, researched**: for any change to code that runs per call or per byte, look for the most performant way before writing it: a native API (`TextDecoder`, `Buffer` methods, `TypedArray#set` / `fill`), a table lookup instead of branches, a fast path for ASCII runs, fewer allocations. Benchmark the candidates on **both backends** ([Verifying a performance change](#verifying-a-performance-change)) and state in the plan which one won and by how much.
 
 **Skip the plan for small tasks** (a typo, a test, a short docs change): state the goal in one line and go.
 
 ### Habits
 
 - **Simplicity first.** Write the minimum that solves the ask: no unrequested feature, no abstraction for single-use code, no error handling for impossible cases. Performance outranks size: on a hot path, longer code that measurably saves CPU or allocations wins, but weigh the gain against the code it costs.
+- **Always look for the faster way.** Performance is the first project value: never settle for the first working version of hot code. Check how the existing fast paths in `encodings/` and `backends/` do it, and measure before choosing. **The web backend matters as much as Node**: a Node-only fast path doesn't finish the job; find the fastest way with web APIs too (`TextDecoder`, `TypedArray` methods) for `backends/web.ts` and the codecs it runs.
 - **Surgical changes.** Every changed line traces to the request. Don't "improve" adjacent code, comments or formatting; match the existing style. Remove what your change made unused.
 - **Push back.** Say when a simpler approach exists or the request looks wrong.
 
@@ -115,7 +117,7 @@ Every test file runs once per backend (`test/env/node-backend.ts`, `test/env/web
 
 > [!REQUIRED]
 
-A `perf:` change states measured numbers, never estimates: run `npm run test:performance` before and after on the same machine, on the latest Node.js LTS, and report the cases that moved. Check short and long inputs, and streaming one byte per chunk for DBCS codecs: per-call overhead often dominates short inputs. Output must stay byte-identical; prove it with the existing tests, not a benchmark.
+A `perf:` change states measured numbers, never estimates: run `npm run test:performance` before and after on the same machine, on the latest Node.js LTS, and report the cases that moved for **both `iconv-lite (node)` and `iconv-lite (web)`**; a change that speeds up one backend must not slow down the other. Check short and long inputs, and streaming one byte per chunk for DBCS codecs: per-call overhead often dominates short inputs. Output must stay byte-identical; prove it with the existing tests, not a benchmark.
 
 ## Testing
 
