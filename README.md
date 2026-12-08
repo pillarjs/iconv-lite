@@ -267,7 +267,7 @@ during either `write()` or `end()` makes the one-shot `encode()` return `null`.
  *  All widespread multibyte encodings: CP932, CP936, CP949, CP950, GB2312, GBK, GB18030, Big5, Shift_JIS, EUC-JP, ISO-2022-JP.
  *  `x-user-defined`: preserves ASCII and maps bytes `80`–`FF` to `U+F780`–`U+F7FF`, following WHATWG. Encoding reverses these mappings and uses the configured replacement or handler for other characters.
 
-See [all supported encodings on wiki](https://github.com/ashtuchkin/iconv-lite/wiki/Supported-Encodings).
+See [all supported encodings](./docs/supported-encodings.md).
 
 The following legacy label families use the Windows mappings defined by the
 [WHATWG Encoding Standard](https://encoding.spec.whatwg.org/#names-and-labels),
@@ -389,7 +389,7 @@ ISO-2022-JP is the stateful 7-bit Japanese encoding common in email. Encoding an
 
 ## Other notes
 
-When decoding, be sure to supply a Buffer to decode() method, otherwise [bad things usually happen](https://github.com/ashtuchkin/iconv-lite/wiki/Use-Buffers-when-decoding).  
+When decoding, be sure to supply a Buffer to decode() method, otherwise [bad things usually happen](./docs/working-with-encodings.md#use-bytes-when-decoding).  
 Untranslatable characters are set to � or ?. When encoding, `invalidCharHandler` can customize replacements, observe unsupported characters, cancel a write, or throw. Automatic transliteration is not supported.
 
 Node versions 0.10.31 and 0.11.13 are buggy, don't use them (see [#65](https://github.com/ashtuchkin/iconv-lite/issues/65), [#77](https://github.com/ashtuchkin/iconv-lite/issues/77)).  
