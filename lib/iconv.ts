@@ -71,6 +71,8 @@ export interface EncoderStream<Bytes extends Uint8Array = Buffer, CanCancel exte
   write(str: string): CanCancel extends true ? Bytes | null : Bytes;
   /** Flushes buffered characters. A cancelling handler may return `null` here too. */
   end(): (CanCancel extends true ? Bytes | null : Bytes) | undefined;
+  /** Optional complete-input fast path, used by encode() instead of write()/end(). */
+  encode?(str: string): CanCancel extends true ? Bytes | null : Bytes;
 }
 
 export interface DecoderStream {
@@ -98,13 +100,23 @@ export interface Backend<Bytes extends Uint8Array = Uint8Array> {
 /** The public API, derived from the shared implementation without its private members. */
 export interface WebIconv<Bytes extends Uint8Array = Uint8Array> extends Pick<Iconv<Bytes>, keyof Iconv<Bytes>> {}
 
+const MAX_CACHED_LABELS = 256
+
 // Each instance owns its backend, codec cache, settings and streaming API.
 export default class Iconv<Bytes extends Uint8Array = Uint8Array> {
-  declare backend: Backend<Bytes>
+  // A private field, not an own property replaced later: deleting an own property
+  // would switch every instance to slow dictionary-mode property lookups.
+  #backend: Backend<Bytes> | undefined
   /** A cache of all loaded encoding definitions. */
   declare encodings: EncodingDefinitions<Bytes> | null
   /** A cache of initialized codec objects. */
   declare _codecDataCache: Record<string, Codec<Bytes>>
+  /** `_codecDataCache` keys by the label callers pass, so repeated labels skip normalization. */
+  #labelKeys = new Map<string, string>()
+  /** The registry `#labelKeys` was resolved against. */
+  #labelRegistry: EncodingDefinitions<Bytes> | null = null
+  /** The `_codecDataCache` key of the codec `#resolveCodec` returned last. */
+  #resolvedKey = ""
   /** Legacy alias for {@link Iconv.encode}. */
   declare readonly toEncoding: Iconv<Bytes>["encode"]
   /** Legacy alias for {@link Iconv.decode}. */
@@ -126,14 +138,18 @@ export default class Iconv<Bytes extends Uint8Array = Uint8Array> {
     this.toEncoding = this.encode
     this.fromEncoding = this.decode
 
-    // Preserve the unconfigured core entry point and its helpful error message.
-    Object.defineProperty(this, "backend", {
-      configurable: true,
-      get () {
-        throw new Error("iconv-lite backend is not set. Please use iconv.setBackend().")
-      }
-    })
     if (backend !== undefined) this.setBackend(backend)
+  }
+
+  /** The backend that creates byte and string results. */
+  get backend (): Backend<Bytes> {
+    // Preserve the unconfigured core entry point and its helpful error message.
+    if (this.#backend === undefined) throw new Error("iconv-lite backend is not set. Please use iconv.setBackend().")
+    return this.#backend
+  }
+
+  set backend (backend: Backend<Bytes>) {
+    this.#backend = backend
   }
 
   /** Encodes a `string` into backend bytes, using the provided `encoding`. */
@@ -145,6 +161,8 @@ export default class Iconv<Bytes extends Uint8Array = Uint8Array> {
     }
 
     const encoder = this.getEncoder(encoding, options)
+    // Codecs with a complete-input path can avoid streaming state and concatenation.
+    if (encoder.encode) return encoder.encode(str)
 
     const res = encoder.write(str)
     if (res === null) return null
@@ -191,20 +209,39 @@ export default class Iconv<Bytes extends Uint8Array = Uint8Array> {
    * @throws If the `encoding` is not recognized.
    */
   getCodec (encoding: Encoding): Codec<Bytes> {
-    if (!this.encodings) {
-      this.encodings = getEncodings()
+    // Labels seen before, such as "windows-1251", need no normalization on each call.
+    // Codecs stay in _codecDataCache, so replacing it or the backend still takes effect.
+    if (typeof encoding === "string" && this.encodings === this.#labelRegistry) {
+      const key = this.#labelKeys.get(encoding)
+      const codec = key === undefined ? undefined : this._codecDataCache[key]
+      if (codec) return codec
     }
 
-    // Canonical labels already in the cache need no normalization on each call.
+    const codec = this.#resolveCodec(encoding)
     if (typeof encoding === "string") {
-      const exact = this._codecDataCache[encoding]
-      if (exact && /^[a-z0-9]+$/.test(encoding)) return exact
+      // A label may resolve differently after the registry changes.
+      if (this.#labelRegistry !== this.encodings) {
+        this.#labelKeys.clear()
+        this.#labelRegistry = this.encodings
+      }
+      // Bound the cache: arbitrary spellings of a label must not grow it without limit.
+      if (this.#labelKeys.size < MAX_CACHED_LABELS) this.#labelKeys.set(encoding, this.#resolvedKey)
+    }
+    return codec
+  }
+
+  #resolveCodec (encoding: Encoding): Codec<Bytes> {
+    if (!this.encodings) {
+      this.encodings = getEncodings()
     }
 
     // Canonicalize encoding name: strip all non-alphanumeric chars and appended year.
     let enc = canonicalizeEncoding(encoding)
     const cached = this._codecDataCache[enc]
-    if (cached) return cached
+    if (cached) {
+      this.#resolvedKey = enc
+      return cached
+    }
 
     // Traverse this.encodings to find actual codec.
     let codecOptions = {} as CodecOptions
@@ -216,7 +253,10 @@ export default class Iconv<Bytes extends Uint8Array = Uint8Array> {
       // An alias with options needs its own codec, even if its base is cached.
       let codec = optionsName === undefined && this._codecDataCache[enc]
 
-      if (codec) { return codec }
+      if (codec) {
+        this.#resolvedKey = enc
+        return codec
+      }
 
       const codecDef = this.encodings[enc]
 
@@ -246,6 +286,7 @@ export default class Iconv<Bytes extends Uint8Array = Uint8Array> {
           }
 
           this._codecDataCache[codecOptions.encodingName] = codec // Save it to be reused later.
+          this.#resolvedKey = codecOptions.encodingName
           return codec
         }
 
@@ -316,8 +357,7 @@ export default class Iconv<Bytes extends Uint8Array = Uint8Array> {
   }
 
   setBackend (backend: Backend<Bytes>) {
-    Reflect.deleteProperty(this, "backend")
-    this.backend = backend
+    this.#backend = backend
     this._codecDataCache = Object.create(null)
   }
 }

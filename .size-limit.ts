@@ -16,7 +16,7 @@ export default [
   {
     name: "All encodings bundle (Brotli)",
     path: "dist/encodings/index.js",
-    limit: "85 kB"
+    limit: "86 kB"
   },
   {
     name: "Published encodings and declarations",

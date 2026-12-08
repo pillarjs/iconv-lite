@@ -1,3 +1,19 @@
+## Unreleased
+
+### 🚀 Improvements
+
+- Add an optional complete-input `encode()` to encoder streams, which `iconv.encode()` uses instead of `write()` and `end()`. Single-byte codecs implement it.
+
+- Keep `Iconv` instances out of V8's slow dictionary mode. `setBackend()` deleted and recreated an own `backend` property, which slowed every call that reads instance state, such as `getCodec()` and `getEncoder()`. The backend now lives in a private field behind a `backend` accessor.
+
+- Initialize small pooled Node.js output buffers with `TypedArray#fill`, which skips `Buffer#fill`'s argument handling.
+
+- Speed up single-byte encoding, such as windows-1251, KOI8-R and windows-1252. ASCII-compatible codecs encode runs of 64 or more ASCII characters natively, and other characters take a tighter table loop that still emits one replacement per surrogate pair.
+
+- Return fully written encoder output in Node.js as is, instead of creating another `Buffer` view over it.
+
+- Cache resolved encoding labels per instance, so repeated labels that need normalization, such as `windows-1251` or `Shift_JIS`, are no longer lowercased and stripped on every call. Replacing `_codecDataCache`, calling `setBackend()` or `addEncoding()` still takes effect.
+
 ## 1.0.0-beta.2
 
 ### ⚠️ Breaking changes
