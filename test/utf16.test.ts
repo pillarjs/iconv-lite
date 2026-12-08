@@ -440,3 +440,45 @@ describe("UTF-16 decoder fatal mode (opt-in)", function () {
     })
   }
 })
+
+describe("UTF-16 decoder fast path and fallback", function () {
+  // Well-formed text, lone surrogates, a split pair and a lone lead surrogate at the end.
+  const text = "a﻿\0日💩b\uDC00c\uD800d😻e\uD83D"
+  for (const encoding of ["utf-16le", "utf-16be"]) {
+    const bytes = iconv.encode(text, encoding)
+    const expected = new TextDecoder(encoding, { ignoreBOM: true }).decode(bytes)
+
+    it(`${encoding} matches TextDecoder across every pair of split points`, function () {
+      for (let i = 0; i <= bytes.length; i++) {
+        for (let j = i; j <= bytes.length; j++) {
+          const decoder = iconv.getDecoder(encoding, { stripBOM: false })
+          const res = decoder.write(bytes.subarray(0, i)) + decoder.write(bytes.subarray(i, j)) +
+            decoder.write(bytes.subarray(j)) + (decoder.end() ?? "")
+          expect(res, `splits ${i}, ${j}`).toBe(expected)
+        }
+      }
+    })
+
+    it(`${encoding} can be reused after end() and after a fatal error`, function () {
+      const decoder = iconv.getDecoder(encoding, { stripBOM: false, fatal: true })
+      expect(decoder.write(bytes.subarray(0, 3))).toBe("a")
+      expect(() => decoder.end()).toThrow(TypeError)
+      expect(decoder.write(bytes.subarray(0, 8))).toBe("a﻿\0日")
+      expect(decoder.end()).toBeUndefined()
+      // A lone trail surrogate throws; pending input is discarded.
+      expect(decoder.write(bytes.subarray(0, 1))).toBe("")
+      expect(() => decoder.write(bytes.subarray(1, 18))).toThrow(TypeError)
+      expect(decoder.write(bytes.subarray(0, 4))).toBe("a﻿")
+      expect(decoder.end()).toBeUndefined()
+    })
+
+    it(`${encoding} decodes offset views without modifying them`, function () {
+      const backing = new Uint8Array(bytes.length + 3)
+      backing.set(bytes, 1)
+      const snapshot = backing.slice()
+      const view = backing.subarray(1, 1 + 14)
+      expect(iconv.decode(view, encoding, { stripBOM: false })).toBe(text.slice(0, 7))
+      expect(backing).toStrictEqual(snapshot)
+    })
+  }
+})

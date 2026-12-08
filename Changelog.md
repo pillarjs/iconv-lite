@@ -2,6 +2,8 @@
 
 ### 🚀 Improvements
 
+- Decode UTF-16LE and UTF-16BE natively on Node when the input is whole code units, about 2–5x faster. The output is unchanged, including U+FFFD for lone surrogates and the `fatal` option. Other input, and the Web backend, use `TextDecoder`, which is now created only when needed. Backends can provide the new optional `decodeUtf16()` method.
+
 - Decode runs of 64 or more ASCII bytes natively in ASCII-compatible single-byte codecs, such as windows-1252 and windows-1251. Codecs that remap ASCII bytes, such as ISO646-JP, keep using their tables.
 
 - Add an optional complete-input `encode()` to encoder streams, which `iconv.encode()` uses instead of `write()` and `end()`. Single-byte codecs implement it.

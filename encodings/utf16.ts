@@ -1,7 +1,7 @@
 import type { Backend, WebIconv, EncodeOptions, DecodeOptions, DecoderStream } from "../lib/iconv.js"
 // == UTF16-LE / UTF16-BE codecs ===============================================
 //
-// Decoding uses the WHATWG-standard TextDecoder (available in both Node and browsers), so it
+// Decoding follows the WHATWG-standard TextDecoder (available in both Node and browsers), so it
 // conforms to the Encoding Standard's "shared UTF-16 decoder": invalid input (lone/unpaired
 // surrogates, a trailing odd byte) is replaced with U+FFFD ('�'). This also makes the Node and Web
 // backends behave identically, so the decoder no longer depends on the backend.
@@ -18,7 +18,7 @@ class Utf16LECodec {
   }
 
   createDecoder (options: DecodeOptions | undefined, iconv: WebIconv) {
-    return new Utf16EndianDecoder("utf-16le", options)
+    return new Utf16EndianDecoder("utf-16le", options, iconv.backend)
   }
 
   get bomAware () { return true }
@@ -32,7 +32,7 @@ class Utf16BECodec {
   }
 
   createDecoder (options: DecodeOptions | undefined, iconv: WebIconv) {
-    return new Utf16EndianDecoder("utf-16be", options)
+    return new Utf16EndianDecoder("utf-16be", options, iconv.backend)
   }
 
   get bomAware () { return true }
@@ -85,26 +85,80 @@ class Utf16BEEncoder<Bytes extends Uint8Array> {
 }
 
 // == Decoder (shared between LE and BE) =======================================
-// Thin wrapper over the WHATWG TextDecoder, which implements the Encoding Standard's shared UTF-16
-// decoder. Streaming (chunk boundaries, split code units and split surrogate pairs) and U+FFFD
-// replacement of invalid input are handled by TextDecoder itself.
+// Built on the WHATWG TextDecoder, which implements the Encoding Standard's shared UTF-16 decoder.
+// Streaming (chunk boundaries, split code units and split surrogate pairs) and U+FFFD replacement
+// of invalid input are handled by TextDecoder itself.
 // `ignoreBOM: true` leaves BOM stripping to iconv-lite's BOM handling (these codecs are bomAware).
+//
+// Backends with native UTF-16 decoding (Node) take a fast path when no bytes are pending and the
+// chunk holds whole code units. A well-formed result is exactly what TextDecoder would return. In
+// non-fatal mode, lone surrogates are replaced with U+FFFD as TextDecoder does, except a lead
+// surrogate at the end of the chunk, which TextDecoder holds back to pair with the next chunk.
+// Everything else goes through TextDecoder, which is only created when first needed.
 
 class Utf16EndianDecoder {
-  declare decoder: TextDecoder
+  declare label: string
+  declare bigEndian: boolean
+  declare fatal: boolean
+  declare backend: Backend
+  declare decoder: TextDecoder | null
+  // True when TextDecoder holds no pending bytes or lead surrogate.
+  declare clean: boolean
+  // Parity of the bytes written since the last flush (1: an odd byte is pending).
+  declare odd: number
 
-  constructor (label: string, options: DecodeOptions | undefined) {
+  constructor (label: string, options: DecodeOptions | undefined, backend: Backend) {
+    this.label = label
+    this.bigEndian = label === "utf-16be"
     // Opt-in WHATWG "fatal" mode: throw on invalid input instead of replacing with U+FFFD.
     // Default (fatal: false) matches TextDecoder's default and iconv-lite's lenient behavior.
-    this.decoder = new TextDecoder(label, { ignoreBOM: true, fatal: !!(options && options.fatal) })
+    this.fatal = !!(options && options.fatal)
+    this.backend = backend
+    this.decoder = null
+    this.clean = true
+    this.odd = 0
   }
 
-  write (buf: Uint8Array) {
-    return this.decoder.decode(buf, { stream: true })
+  write (buf: Uint8Array): string {
+    if (this.clean && (buf.length & 1) === 0 && this.backend.decodeUtf16) {
+      const str = this.backend.decodeUtf16(buf, this.bigEndian)
+      if (str.isWellFormed()) return str
+      if (!this.fatal) {
+        if ((str.charCodeAt(str.length - 1) & 0xFC00) !== 0xD800) return str.toWellFormed()
+        return str.slice(0, -1).toWellFormed() + this.#decodeStream(buf.subarray(buf.length - 2))
+      }
+    }
+    return this.#decodeStream(buf)
+  }
+
+  #decodeStream (buf: Uint8Array) {
+    const decoder = this.decoder ??= new TextDecoder(this.label, { ignoreBOM: true, fatal: this.fatal })
+    this.clean = false
+    let res
+    try {
+      res = decoder.decode(buf, { stream: true })
+    } catch (e) {
+      // An error discards pending input: start over with a fresh TextDecoder.
+      this.decoder = null
+      this.odd = 0
+      this.clean = true
+      throw e
+    }
+    this.odd ^= buf.length & 1
+    // With an even byte count the chunk ends on a code unit boundary, so its last unit is the
+    // stream's last one: TextDecoder only holds it back if it is a lead surrogate.
+    if (this.odd === 0 && buf.length >= 2) {
+      const last = this.bigEndian ? buf[buf.length - 2] : buf[buf.length - 1]
+      this.clean = (last & 0xFC) !== 0xD8
+    }
+    return res
   }
 
   end () {
-    const res = this.decoder.decode()
+    if (this.clean) return undefined
+    this.odd = 0
+    this.clean = true
+    const res = this.decoder!.decode()
     return res.length > 0 ? res : undefined
   }
 }

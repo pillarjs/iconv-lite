@@ -95,6 +95,8 @@ export interface Backend<Bytes extends Uint8Array = Uint8Array> {
   copyBytes(bytes: Uint8Array): Uint8Array;
   /** Optional native UTF-16 encoding, preserving every code unit, including lone surrogates. */
   encodeUtf16?(str: string, bigEndian: boolean): Bytes;
+  /** Optional native UTF-16 decoding of an even number of bytes, keeping lone surrogates as is. */
+  decodeUtf16?(bytes: Uint8Array, bigEndian: boolean): string;
 }
 
 /** The public API, derived from the shared implementation without its private members. */
