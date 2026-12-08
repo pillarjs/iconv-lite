@@ -35,6 +35,8 @@ function createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undef
 
 /** Unicode replacement character, emitted by the encoder for ill-formed input. */
 const REPLACEMENT = 0xFFFD
+/** U+FFFD byte-swapped, for big-endian output through a little-endian Uint32Array view. */
+const REPLACEMENT_SWAPPED = 0xFDFF0000
 const UTF32LE_BOM = [0xFF, 0xFE, 0x00, 0x00] as const
 const UTF32BE_BOM = [0x00, 0x00, 0xFE, 0xFF] as const
 
@@ -93,13 +95,14 @@ class Utf32Encoder<Bytes extends Uint8Array> {
     const length = str.length
     // Worst case is one code point per code unit, plus one for a high surrogate held over from a
     // prior write(). The Uint32Array view writes each code point in one store (native little-endian);
-    // BE output is byte-swapped afterwards.
+    // for BE output each code point is byte-swapped before it is stored.
     // allocBytes pools short output in Node; such a Buffer may start at any multiple of 8 bytes.
     let out = this.backend.allocBytes(length * 4 + 4)
     if (out.byteOffset % 4 !== 0) out = new Uint8Array(length * 4 + 4)
     const codepoints = new Uint32Array(out.buffer, out.byteOffset, length + 1)
     let pos = 0 // code-point count
     let highSurrogate = this.highSurrogate
+    const be = !this.isLE
 
     for (let index = 0; index < length; index++) {
       const code = str.charCodeAt(index)
@@ -107,26 +110,28 @@ class Utf32Encoder<Bytes extends Uint8Array> {
       if (highSurrogate !== 0) {
         if (code >= 0xDC00 && code <= 0xDFFF) {
           // Step 1: combine the high + low surrogate into its supplementary scalar value.
-          codepoints[pos++] = (((highSurrogate - 0xD800) << 10) | (code - 0xDC00)) + 0x10000
+          const codepoint = (((highSurrogate - 0xD800) << 10) | (code - 0xDC00)) + 0x10000
+          codepoints[pos++] = be ? swap32(codepoint) : codepoint
           highSurrogate = 0
           continue
         }
         // Step 2: the held high surrogate is unpaired -> U+FFFD, then handle the current unit below.
-        codepoints[pos++] = REPLACEMENT
+        codepoints[pos++] = be ? REPLACEMENT_SWAPPED : REPLACEMENT
         highSurrogate = 0
       }
 
       if (code < 0xD800 || code > 0xDFFF) {
-        codepoints[pos++] = code // Step 3: a BMP scalar value, written as-is.
+        // Step 3: a BMP scalar value, written as-is. Its two high bytes are zero, so swapping it
+        // only moves the two low bytes up.
+        codepoints[pos++] = be ? ((code & 0xFF) << 24) | ((code & 0xFF00) << 8) : code
       } else if (code <= 0xDBFF) {
         highSurrogate = code // High surrogate: hold for the next unit (its low half, step 1).
       } else {
-        codepoints[pos++] = REPLACEMENT // Step 2: unpaired low surrogate.
+        codepoints[pos++] = be ? REPLACEMENT_SWAPPED : REPLACEMENT // Step 2: unpaired low surrogate.
       }
     }
     this.highSurrogate = highSurrogate
 
-    if (!this.isLE) { swap32(codepoints, pos) }
     const byteLength = pos * 4
     return this.backend.bytesToResult(out, byteLength)
   }
@@ -222,7 +227,7 @@ class Utf32Decoder {
       } else {
         for (let k = 0; k < count; k++) {
           const x = codepoints[k]
-          pos = pushCodepoint(units, pos, ((x << 24) | ((x & 0xFF00) << 8) | ((x >>> 8) & 0xFF00) | (x >>> 24)) >>> 0, fatal, errors)
+          pos = pushCodepoint(units, pos, swap32(x) >>> 0, fatal, errors)
         }
       }
       i += count * 4
@@ -248,16 +253,12 @@ class Utf32Decoder {
 }
 
 /**
- * Reverses the byte order of the first `count` code points in place. The encoder builds code points
- * as native little-endian (via a Uint32Array view); this turns them into big-endian.
- * @param {Uint32Array} codepoints
- * @param {number} count
+ * Reverses the byte order of a 32-bit value. Stored in a Uint32Array, the result wraps to unsigned.
+ * @param {number} x
+ * @returns {number}
  */
-function swap32 (codepoints: Uint32Array, count: number) {
-  for (let k = 0; k < count; k++) {
-    const x = codepoints[k]
-    codepoints[k] = (x << 24) | ((x & 0xFF00) << 8) | ((x >>> 8) & 0xFF00) | (x >>> 24)
-  }
+function swap32 (x: number) {
+  return (x << 24) | ((x & 0xFF00) << 8) | ((x >>> 8) & 0xFF00) | (x >>> 24)
 }
 
 /**
