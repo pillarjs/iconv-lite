@@ -1,3 +1,9 @@
+## Unreleased
+
+### 🚀 Improvements
+
+- Speed up UTF-32 encoding and decoding, about 4–6x for short input in Node.js. Decoders share one buffer for the decoded characters instead of allocating one per call, encoders use the backend's pooled output, and big-endian input and output are byte-swapped one code point at a time.
+
 ## 1.0.0-beta.3
 
 ### 🚀 Improvements

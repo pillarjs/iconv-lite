@@ -38,29 +38,25 @@ const REPLACEMENT = 0xFFFD
 const UTF32LE_BOM = [0xFF, 0xFE, 0x00, 0x00] as const
 const UTF32BE_BOM = [0x00, 0x00, 0xFE, 0xFF] as const
 
-/** Max args for one String.fromCharCode.apply() before risking a call-stack overflow. */
-const CHARS_CHUNK = 8192
-/** Above this many UTF-16 code units, the native TextDecoder beats fromCharCode; below it the setup costs more. */
-const TEXT_DECODER_MIN_UNITS = 64
 /**
- * Decodes the code-unit buffer to a string. The decoder only puts well-formed UTF-16 here (BMP units
- * and proper surrogate pairs, never a lone surrogate), so this native decode is safe. Viewing the
- * Uint16Array as little-endian bytes assumes a little-endian platform, which iconv-lite already does.
- * @type {TextDecoder}
+ * Decoded UTF-16 units of one write() of up to this many units go to a scratch buffer shared by all
+ * decoders. Allocating a typed array over 64 bytes takes V8 longer than decoding a short input.
+ * Sharing is safe: write() is synchronous and copies the units into a string before it returns.
  */
-const utf16leDecoder = new TextDecoder("utf-16le", { ignoreBOM: true })
+const SHARED_UNITS = 8192
+let sharedUnits: Uint16Array | undefined
 
 /** UTF-32LE codec. */
 class Utf32LECodec {
   createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>) { return createEncoder(options, iconv, true) }
-  createDecoder (options: DecodeOptions | undefined, iconv: WebIconv) { return new Utf32Decoder(true, options) }
+  createDecoder (options: DecodeOptions | undefined, iconv: WebIconv) { return new Utf32Decoder(true, options, iconv.backend) }
   get bomAware () { return true }
 }
 
 /** UTF-32BE codec. */
 class Utf32BECodec {
   createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>) { return createEncoder(options, iconv, false) }
-  createDecoder (options: DecodeOptions | undefined, iconv: WebIconv) { return new Utf32Decoder(false, options) }
+  createDecoder (options: DecodeOptions | undefined, iconv: WebIconv) { return new Utf32Decoder(false, options, iconv.backend) }
   get bomAware () { return true }
 }
 
@@ -98,45 +94,48 @@ class Utf32Encoder<Bytes extends Uint8Array> {
     // Worst case is one code point per code unit, plus one for a high surrogate held over from a
     // prior write(). The Uint32Array view writes each code point in one store (native little-endian);
     // BE output is byte-swapped afterwards.
-    const out = new Uint8Array(length * 4 + 4)
-    const codepoints = new Uint32Array(out.buffer)
+    // allocBytes pools short output in Node; such a Buffer may start at any multiple of 8 bytes.
+    let out = this.backend.allocBytes(length * 4 + 4)
+    if (out.byteOffset % 4 !== 0) out = new Uint8Array(length * 4 + 4)
+    const codepoints = new Uint32Array(out.buffer, out.byteOffset, length + 1)
     let pos = 0 // code-point count
+    let highSurrogate = this.highSurrogate
 
     for (let index = 0; index < length; index++) {
       const code = str.charCodeAt(index)
 
-      if (this.highSurrogate !== 0) {
+      if (highSurrogate !== 0) {
         if (code >= 0xDC00 && code <= 0xDFFF) {
           // Step 1: combine the high + low surrogate into its supplementary scalar value.
-          codepoints[pos++] = (((this.highSurrogate - 0xD800) << 10) | (code - 0xDC00)) + 0x10000
-          this.highSurrogate = 0
+          codepoints[pos++] = (((highSurrogate - 0xD800) << 10) | (code - 0xDC00)) + 0x10000
+          highSurrogate = 0
           continue
         }
         // Step 2: the held high surrogate is unpaired -> U+FFFD, then handle the current unit below.
         codepoints[pos++] = REPLACEMENT
-        this.highSurrogate = 0
+        highSurrogate = 0
       }
 
-      if (code >= 0xD800 && code <= 0xDBFF) {
-        this.highSurrogate = code // High surrogate: hold for the next unit (its low half, step 1).
-      } else if (code >= 0xDC00 && code <= 0xDFFF) {
-        codepoints[pos++] = REPLACEMENT // Step 2: unpaired low surrogate.
-      } else {
+      if (code < 0xD800 || code > 0xDFFF) {
         codepoints[pos++] = code // Step 3: a BMP scalar value, written as-is.
+      } else if (code <= 0xDBFF) {
+        highSurrogate = code // High surrogate: hold for the next unit (its low half, step 1).
+      } else {
+        codepoints[pos++] = REPLACEMENT // Step 2: unpaired low surrogate.
       }
     }
+    this.highSurrogate = highSurrogate
 
+    if (!this.isLE) { swap32(codepoints, pos) }
     const byteLength = pos * 4
-    if (!this.isLE) { swap32(out, byteLength) }
     return this.backend.bytesToResult(out, byteLength)
   }
 
   /** @returns {Buffer|Uint8Array|undefined} U+FFFD for a high surrogate left unpaired at end of input. */
   end () {
     if (this.highSurrogate === 0) { return }
-    const out = new Uint8Array(4)
-    new Uint32Array(out.buffer)[0] = REPLACEMENT
-    if (!this.isLE) { swap32(out, 4) }
+    const out = this.backend.allocBytes(4)
+    out.set(this.isLE ? [0xFD, 0xFF, 0, 0] : [0, 0, 0xFF, 0xFD])
     this.highSurrogate = 0
     return this.backend.bytesToResult(out, 4)
   }
@@ -158,7 +157,8 @@ class Utf32Decoder {
   declare isLE: boolean
   declare fatal: boolean
   declare overflow: number[]
-  declare units: Uint16Array<ArrayBuffer>
+  declare backend: Backend
+  declare units: Uint16Array | undefined
 
   #defaultCharUnicode: string
 
@@ -167,13 +167,15 @@ class Utf32Decoder {
   /**
    * @param {boolean} isLE Little-endian when true.
    * @param {DecodeOptions} options Replacement text and fatal decoding settings.
+   * @param {Backend} backend Turns the decoded UTF-16 units into a string.
    */
-  constructor (isLE: boolean, options: DecodeOptions | undefined) {
+  constructor (isLE: boolean, options: DecodeOptions | undefined, backend: Backend) {
+    this.backend = backend
     this.isLE = isLE
     this.#defaultCharUnicode = getDefaultCharUnicode(options)
     this.fatal = !!options?.fatal
     this.overflow = []
-    this.units = new Uint16Array(0) // Decoded code units, reused across writes; grows lazily.
+    this.units = undefined // Units of writes too long for the shared buffer, reused across writes.
   }
 
   /**
@@ -189,8 +191,13 @@ class Utf32Decoder {
     const fatal = this.fatal
     // Each code point yields at most 2 UTF-16 units; +2 of slack covers rounding and a finished overflow.
     const maxUnits = (((overflow.length + src.length) >> 2) + 1) * 2
-    if (this.units.length < maxUnits) { this.units = new Uint16Array(maxUnits) }
-    const units = this.units
+    let units
+    if (maxUnits <= SHARED_UNITS) {
+      units = sharedUnits ??= new Uint16Array(SHARED_UNITS)
+    } else {
+      units = this.units
+      if (units === undefined || units.length < maxUnits) { units = this.units = new Uint16Array(maxUnits) }
+    }
     let pos = 0
     let i = 0
 
@@ -203,13 +210,20 @@ class Utf32Decoder {
       }
     }
 
-    // Main loop. For little-endian, view the aligned input as code points directly (one read each)
-    // instead of assembling them byte by byte; fall back to byte reads for big-endian or unaligned input.
+    // Main loop. View aligned input as code points (one read each, byte-swapped for big-endian)
+    // instead of assembling them byte by byte; fall back to byte reads for unaligned input.
     const count = (src.length - i) >> 2
-    if (isLE && count > 0 && (src.byteOffset + i) % 4 === 0) {
+    if (count > 0 && (src.byteOffset + i) % 4 === 0) {
       const codepoints = new Uint32Array(src.buffer, src.byteOffset + i, count)
-      for (let k = 0; k < count; k++) {
-        pos = pushCodepoint(units, pos, codepoints[k], fatal, errors)
+      if (isLE) {
+        for (let k = 0; k < count; k++) {
+          pos = pushCodepoint(units, pos, codepoints[k], fatal, errors)
+        }
+      } else {
+        for (let k = 0; k < count; k++) {
+          const x = codepoints[k]
+          pos = pushCodepoint(units, pos, ((x << 24) | ((x & 0xFF00) << 8) | ((x >>> 8) & 0xFF00) | (x >>> 24)) >>> 0, fatal, errors)
+        }
       }
       i += count * 4
     } else {
@@ -221,7 +235,7 @@ class Utf32Decoder {
     // Keep the trailing bytes that don't complete a code point for the next chunk.
     for (; i < src.length; i++) { overflow.push(src[i]) }
 
-    return replaceDecodeErrors(stringFromUnits(units, pos), errors, this.#defaultCharUnicode)
+    return replaceDecodeErrors(this.backend.rawCharsToResult(units, pos), errors, this.#defaultCharUnicode)
   }
 
   /** @returns {string|undefined} Replacement text for a truncated code point (or throws when fatal). */
@@ -234,18 +248,15 @@ class Utf32Decoder {
 }
 
 /**
- * Reverses the byte order of each 4-byte group in `out[0, byteLength)` in place. The encoder builds
- * code points as native little-endian (via a Uint32Array view); this turns them into big-endian.
- * @param {Uint8Array} out
- * @param {number} byteLength A multiple of 4.
+ * Reverses the byte order of the first `count` code points in place. The encoder builds code points
+ * as native little-endian (via a Uint32Array view); this turns them into big-endian.
+ * @param {Uint32Array} codepoints
+ * @param {number} count
  */
-function swap32 (out: Uint8Array, byteLength: number) {
-  for (let pos = 0; pos < byteLength; pos += 4) {
-    const b0 = out[pos]; const b1 = out[pos + 1]
-    out[pos] = out[pos + 3]
-    out[pos + 1] = out[pos + 2]
-    out[pos + 2] = b1
-    out[pos + 3] = b0
+function swap32 (codepoints: Uint32Array, count: number) {
+  for (let k = 0; k < count; k++) {
+    const x = codepoints[k]
+    codepoints[k] = (x << 24) | ((x & 0xFF00) << 8) | ((x >>> 8) & 0xFF00) | (x >>> 24)
   }
 }
 
@@ -302,23 +313,6 @@ function pushCodepoint (units: Uint16Array, pos: number, codepoint: number, fata
     units[pos++] = codepoint
   }
   return pos
-}
-
-/**
- * Builds a string from the first `length` UTF-16 code units of a Uint16Array.
- * @param {Uint16Array} units
- * @param {number} length Number of valid code units in `units`.
- * @returns {string}
- */
-function stringFromUnits (units: Uint16Array, length: number) {
-  if (length >= TEXT_DECODER_MIN_UNITS) {
-    return utf16leDecoder.decode(new Uint8Array(units.buffer, units.byteOffset, length * 2))
-  }
-  let result = ""
-  for (let offset = 0; offset < length; offset += CHARS_CHUNK) {
-    result += String.fromCharCode.apply(null, units.subarray(offset, Math.min(offset + CHARS_CHUNK, length)) as unknown as number[])
-  }
-  return result
 }
 
 /**

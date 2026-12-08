@@ -327,3 +327,39 @@ function escape (s: string) {
   }
   return out
 }
+
+describe("UTF-32 shared buffers and alignment", function () {
+  const text = "a﻿\0日💩􏿿z"
+  for (const encoding of ["utf-32le", "utf-32be"]) {
+    const bytes = iconv.encode(text, encoding)
+
+    it(`${encoding} decodes the same at every byte offset`, function () {
+      for (let offset = 0; offset < 4; offset++) {
+        const backing = new Uint8Array(bytes.length + 4)
+        backing.set(bytes, offset)
+        const snapshot = backing.slice()
+        expect(iconv.decode(backing.subarray(offset, offset + bytes.length), encoding)).toBe(text)
+        expect(backing).toStrictEqual(snapshot)
+      }
+    })
+
+    it(`${encoding} results are not changed by later calls`, function () {
+      const decoded = iconv.decode(bytes, encoding)
+      const encoded = iconv.encode(text, encoding)
+      const encodedCopy = encoded.slice()
+      for (let i = 0; i < 50; i++) {
+        iconv.decode(iconv.encode("x".repeat(i), encoding), encoding)
+      }
+      expect(decoded).toBe(text)
+      expect(encoded).toStrictEqual(encodedCopy)
+    })
+
+    it(`${encoding} decodes long input across the shared buffer limit`, function () {
+      const long = text.repeat(2000)
+      expect(iconv.decode(iconv.encode(long, encoding), encoding)).toBe(long)
+      const decoder = iconv.getDecoder(encoding)
+      const longBytes = iconv.encode(long, encoding)
+      expect(decoder.write(longBytes.subarray(0, 33)) + decoder.write(longBytes.subarray(33)) + (decoder.end() ?? "")).toBe(long)
+    })
+  }
+})
