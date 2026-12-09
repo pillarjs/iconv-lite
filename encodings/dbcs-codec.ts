@@ -52,6 +52,9 @@ class DBCSCodec {
   declare eucjp: boolean
   declare gb18030: GB18030Ranges | undefined
   declare gb18030EncoderTable: Record<number, number | null> | undefined
+  /** The smallest and largest code point in `gb18030EncoderTable`, to skip it for others. */
+  declare gb18030TableMin: number
+  declare gb18030TableMax: number
   declare gb18030Decode: GB18030Ranges | undefined
   declare encodeTable: number[][]
   /** The 1-2 byte code of each BMP character, or 0 when the general encoder path must decide. */
@@ -101,9 +104,15 @@ class DBCSCodec {
     }
 
     // GBK uses GB18030 decoding without enabling its algorithmic encoder.
+    this.gb18030TableMin = Infinity
+    this.gb18030TableMax = -Infinity
     if (typeof codecOptions.gb18030 === "function") {
       this.gb18030 = codecOptions.gb18030()
       this.gb18030EncoderTable = codecOptions.gb18030EncoderTable
+      for (const code in this.gb18030EncoderTable) {
+        this.gb18030TableMin = Math.min(this.gb18030TableMin, Number(code))
+        this.gb18030TableMax = Math.max(this.gb18030TableMax, Number(code))
+      }
     }
     this.gb18030Decode = typeof codecOptions.gb18030Decode === "function"
       ? codecOptions.gb18030Decode()
@@ -390,6 +399,8 @@ class DBCSEncoder<Bytes extends Uint8Array> {
   declare encodeTableSeq: EncodeSequence[]
   declare gb18030: GB18030Ranges | undefined
   declare gb18030EncoderTable: Record<number, number | null> | undefined
+  declare gb18030TableMin: number
+  declare gb18030TableMax: number
 
   #defaultCharByte: number
 
@@ -407,6 +418,8 @@ class DBCSEncoder<Bytes extends Uint8Array> {
     this.#defaultCharByte = defaultCharByte
     this.gb18030 = codec.gb18030
     this.gb18030EncoderTable = codec.gb18030EncoderTable
+    this.gb18030TableMin = codec.gb18030TableMin
+    this.gb18030TableMax = codec.gb18030TableMax
   }
 
   write (str: string): Bytes {
@@ -519,21 +532,32 @@ class DBCSEncoder<Bytes extends Uint8Array> {
 
         if (dbcsCode === UNASSIGNED && this.gb18030) {
           // The WHATWG encoder side table overrides the ranges algorithm.
-          const tableCode = this.gb18030EncoderTable?.[uCode]
+          const tableCode = uCode >= this.gb18030TableMin && uCode <= this.gb18030TableMax
+            ? this.gb18030EncoderTable![uCode]
+            : undefined
           if (tableCode !== undefined) {
             // A null entry uses the configured fallback in the common writer.
             dbcsCode = tableCode ?? UNASSIGNED
           } else {
             // Use GB18030 algorithm to find character(s) to write.
-            const idx = findIdx(this.gb18030!.uChars, uCode)
-            if (idx !== -1) {
-              dbcsCode = this.gb18030!.gbChars[idx] + (uCode - this.gb18030!.uChars[idx])
-              newBuf[j++] = 0x81 + Math.floor(dbcsCode / 12600); dbcsCode = dbcsCode % 12600
-              newBuf[j++] = 0x30 + Math.floor(dbcsCode / 1260); dbcsCode = dbcsCode % 1260
-              newBuf[j++] = 0x81 + Math.floor(dbcsCode / 10); dbcsCode = dbcsCode % 10
-              newBuf[j++] = 0x30 + dbcsCode
-              continue
+            let pointer
+            if (uCode >= 0x10000) {
+              // The last range maps U+10000 to pointer 189000, so no search is needed.
+              // https://encoding.spec.whatwg.org/#index-gb18030-ranges-pointer
+              pointer = GB18030_SUPPLEMENTARY_START + uCode - 0x10000
+            } else {
+              // Code points below the first range (U+0080) are ASCII, which never reaches here.
+              const idx = findIdx(this.gb18030!.uChars, uCode)
+              pointer = this.gb18030!.gbChars[idx] + (uCode - this.gb18030!.uChars[idx])
             }
+            let quotient = (pointer / 12600) | 0
+            newBuf[j++] = 0x81 + quotient; pointer -= quotient * 12600
+            quotient = (pointer / 1260) | 0
+            newBuf[j++] = 0x30 + quotient; pointer -= quotient * 1260
+            quotient = (pointer / 10) | 0
+            newBuf[j++] = 0x81 + quotient
+            newBuf[j++] = 0x30 + pointer - quotient * 10
+            continue
           }
         }
       }
