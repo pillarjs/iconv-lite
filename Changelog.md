@@ -2,6 +2,8 @@
 
 ### 🚀 Improvements
 
+- Speed up the double-byte codecs (Shift_JIS, GBK, GB18030, Big5 and EUC-KR) on both backends: long CJK text encodes about 1.4–2.8x and decodes about 1.8–2.9x faster. Characters and byte pairs with a one- or two-byte mapping now take a tight loop over flat typed-array tables; everything else keeps the previous path. GB18030 four-byte characters also encode about 1.6–2.7x faster in long text. Each codec in use takes up to about 250 KB more memory.
+
 - Speed up short inputs on the Web backend about 1.8–4x for single-byte, double-byte, EUC-JP and ISO-2022-JP codecs. Output arrays of up to 64 bytes no longer allocate their own `ArrayBuffer`, and up to 32 decoded characters become a string without `TextDecoder`. As on Node, such short decoded output keeps a lone surrogate instead of replacing it with U+FFFD; no built-in codec produces one there.
 
 - Speed up UTF-32 encoding and decoding, about 4–6x for short input in Node.js. Decoders share one buffer for the decoded characters instead of allocating one per call, encoders use the backend's pooled output, and big-endian input and output are byte-swapped one code point at a time.

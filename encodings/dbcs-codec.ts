@@ -46,12 +46,19 @@ class DBCSCodec {
   declare asciiCompatible: boolean
   declare encodingName: string
   declare decodeTables: number[][]
+  /** The decode trie flattened: the value for `byte` in node `n` is at `n << 8 | byte`. */
+  declare decodeTable: Int32Array
   declare decodeTableSeq: number[][]
   declare eucjp: boolean
   declare gb18030: GB18030Ranges | undefined
   declare gb18030EncoderTable: Record<number, number | null> | undefined
+  /** The smallest and largest code point in `gb18030EncoderTable`, to skip it for others. */
+  declare gb18030TableMin: number
+  declare gb18030TableMax: number
   declare gb18030Decode: GB18030Ranges | undefined
   declare encodeTable: number[][]
+  /** The 1-2 byte code of each BMP character, or 0 when the general encoder path must decide. */
+  declare encodeSimple: Uint16Array
   declare encodeTableSeq: EncodeSequence[]
   declare _vlqRunNode: number[] | undefined
   declare _vlqRunBlockAddr: number | undefined
@@ -97,9 +104,15 @@ class DBCSCodec {
     }
 
     // GBK uses GB18030 decoding without enabling its algorithmic encoder.
+    this.gb18030TableMin = Infinity
+    this.gb18030TableMax = -Infinity
     if (typeof codecOptions.gb18030 === "function") {
       this.gb18030 = codecOptions.gb18030()
       this.gb18030EncoderTable = codecOptions.gb18030EncoderTable
+      for (const code in this.gb18030EncoderTable) {
+        this.gb18030TableMin = Math.min(this.gb18030TableMin, Number(code))
+        this.gb18030TableMax = Math.max(this.gb18030TableMax, Number(code))
+      }
     }
     this.gb18030Decode = typeof codecOptions.gb18030Decode === "function"
       ? codecOptions.gb18030Decode()
@@ -184,6 +197,22 @@ class DBCSCodec {
       if (this.encodeTable[0]?.[code] !== code || this.decodeTables[0][code] !== code) {
         this.asciiCompatible = false
         break
+      }
+    }
+
+    // Flat tables cost one typed-array read per byte or character in the hot loops.
+    this.decodeTable = new Int32Array(this.decodeTables.length << 8)
+    for (let idx = 0; idx < this.decodeTables.length; idx++) this.decodeTable.set(this.decodeTables[idx], idx << 8)
+    this.decodeTables = [] // Only needed while building the tables.
+
+    // Surrogates, sequences, unassigned and longer codes stay 0, for the general path.
+    this.encodeSimple = new Uint16Array(0x10000)
+    for (let high = 0; high < 0x100; high++) {
+      const bucket = this.encodeTable[high]
+      if (bucket === undefined || (high >= 0xD8 && high < 0xE0)) continue
+      for (let low = 0; low < 0x100; low++) {
+        const code = bucket[low]
+        if (code > 0 && code <= 0xFFFF) this.encodeSimple[(high << 8) | low] = code
       }
     }
   }
@@ -366,9 +395,12 @@ class DBCSEncoder<Bytes extends Uint8Array> {
   declare leadSurrogate: number
   declare seqObj: EncodeSequence | undefined
   declare encodeTable: number[][]
+  declare encodeSimple: Uint16Array
   declare encodeTableSeq: EncodeSequence[]
   declare gb18030: GB18030Ranges | undefined
   declare gb18030EncoderTable: Record<number, number | null> | undefined
+  declare gb18030TableMin: number
+  declare gb18030TableMax: number
 
   #defaultCharByte: number
 
@@ -381,10 +413,13 @@ class DBCSEncoder<Bytes extends Uint8Array> {
 
     // Static data
     this.encodeTable = codec.encodeTable
+    this.encodeSimple = codec.encodeSimple
     this.encodeTableSeq = codec.encodeTableSeq
     this.#defaultCharByte = defaultCharByte
     this.gb18030 = codec.gb18030
     this.gb18030EncoderTable = codec.gb18030EncoderTable
+    this.gb18030TableMin = codec.gb18030TableMin
+    this.gb18030TableMax = codec.gb18030TableMax
   }
 
   write (str: string): Bytes {
@@ -403,8 +438,23 @@ class DBCSEncoder<Bytes extends Uint8Array> {
     let seqObj = this.seqObj
     let nextChar = -1
     let i = 0; let j = 0
+    const encodeSimple = this.encodeSimple
 
     while (true) {
+      if (nextChar === -1 && leadSurrogate === -1 && seqObj === undefined) {
+        // Characters with a 1-2 byte code need no state; the first other one takes the path below.
+        for (; i < str.length; i++) {
+          const code = encodeSimple[str.charCodeAt(i)]
+          if (code === 0) break
+          if (code < 0x100) {
+            newBuf[j++] = code
+          } else {
+            newBuf[j++] = code >> 8
+            newBuf[j++] = code & 0xFF
+          }
+        }
+      }
+
       // 0. Get next character.
       let uCode
       if (nextChar === -1) {
@@ -482,21 +532,32 @@ class DBCSEncoder<Bytes extends Uint8Array> {
 
         if (dbcsCode === UNASSIGNED && this.gb18030) {
           // The WHATWG encoder side table overrides the ranges algorithm.
-          const tableCode = this.gb18030EncoderTable?.[uCode]
+          const tableCode = uCode >= this.gb18030TableMin && uCode <= this.gb18030TableMax
+            ? this.gb18030EncoderTable![uCode]
+            : undefined
           if (tableCode !== undefined) {
             // A null entry uses the configured fallback in the common writer.
             dbcsCode = tableCode ?? UNASSIGNED
           } else {
             // Use GB18030 algorithm to find character(s) to write.
-            const idx = findIdx(this.gb18030!.uChars, uCode)
-            if (idx !== -1) {
-              dbcsCode = this.gb18030!.gbChars[idx] + (uCode - this.gb18030!.uChars[idx])
-              newBuf[j++] = 0x81 + Math.floor(dbcsCode / 12600); dbcsCode = dbcsCode % 12600
-              newBuf[j++] = 0x30 + Math.floor(dbcsCode / 1260); dbcsCode = dbcsCode % 1260
-              newBuf[j++] = 0x81 + Math.floor(dbcsCode / 10); dbcsCode = dbcsCode % 10
-              newBuf[j++] = 0x30 + dbcsCode
-              continue
+            let pointer
+            if (uCode >= 0x10000) {
+              // The last range maps U+10000 to pointer 189000, so no search is needed.
+              // https://encoding.spec.whatwg.org/#index-gb18030-ranges-pointer
+              pointer = GB18030_SUPPLEMENTARY_START + uCode - 0x10000
+            } else {
+              // Code points below the first range (U+0080) are ASCII, which never reaches here.
+              const idx = findIdx(this.gb18030!.uChars, uCode)
+              pointer = this.gb18030!.gbChars[idx] + (uCode - this.gb18030!.uChars[idx])
             }
+            let quotient = (pointer / 12600) | 0
+            newBuf[j++] = 0x81 + quotient; pointer -= quotient * 12600
+            quotient = (pointer / 1260) | 0
+            newBuf[j++] = 0x30 + quotient; pointer -= quotient * 1260
+            quotient = (pointer / 10) | 0
+            newBuf[j++] = 0x81 + quotient
+            newBuf[j++] = 0x30 + pointer - quotient * 10
+            continue
           }
         }
       }
@@ -701,7 +762,7 @@ class DBCSDecoder {
   declare backend: Backend
   declare nodeIdx: number
   declare prevBytes: number[]
-  declare decodeTables: number[][]
+  declare decodeTable: Int32Array
   declare decodeTableSeq: number[][]
   declare gb18030: GB18030Ranges | undefined
   declare eucjp: boolean
@@ -718,7 +779,7 @@ class DBCSDecoder {
     this.prevBytes = []
 
     // Static data
-    this.decodeTables = codec.decodeTables
+    this.decodeTable = codec.decodeTable
     this.decodeTableSeq = codec.decodeTableSeq
     this.#defaultCharUnicode = getDefaultCharUnicode(options)
     this.#fatal = !!options?.fatal
@@ -768,12 +829,27 @@ class DBCSDecoder {
     const prevBytes = this.prevBytes; const prevOffset = this.prevBytes.length
     let seqStart = -this.prevBytes.length // idx of the start of current parsed sequence.
     let j = 0
+    const decodeTable = this.decodeTable
 
     for (let i = 0; i < buf.length; i++) {
+      if (nodeIdx === 0 && i >= 0) {
+        // Complete 1-2 byte BMP characters need no state; the first other byte takes the path below.
+        for (; i < buf.length; i++) {
+          let uCode = decodeTable[buf[i]]
+          if (uCode <= NODE_START && i + 1 < buf.length) {
+            uCode = decodeTable[((NODE_START - uCode) << 8) | buf[i + 1]]
+            if ((uCode >>> 0) > 0xFFFF) break // Also negative: a sequence, error or longer code.
+            i++
+          } else if ((uCode >>> 0) > 0xFFFF) break
+          newBuf[j++] = uCode
+        }
+        seqStart = i
+        if (i === buf.length) break
+      }
       const curByte = (i >= 0) ? buf[i] : prevBytes[i + prevOffset]
 
       // Lookup in current trie node.
-      let uCode = this.decodeTables[nodeIdx][curByte]
+      let uCode = decodeTable[(nodeIdx << 8) | curByte]
 
       if (uCode >= 0) {
         // Normal character, just use it.
