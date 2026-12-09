@@ -4,10 +4,11 @@ import { execFileSync } from "node:child_process"
 // .github/workflows/wpt-conformance.yml to open/update a tracking issue.
 //
 //   node test/wpt/report.ts
+//   WPT_BACKEND=web node test/wpt/report.ts
 
 import path from "path"
 import wptRunner from "wpt-runner"
-import setup from "./shim.ts"
+import setup, { backend } from "./shim.ts"
 import { WINDOW_TESTS, isWindowTest, runWindowTest } from "./run-window.ts"
 import { runDecodeCompare } from "./decode-compare.ts"
 import pkg from "../../package.json" with { type: "json" }
@@ -87,7 +88,7 @@ wptRunner(wptRoot, {
 
     const totalFail = files.reduce((n, f) => n + f.fail, 0)
     const out = []
-    out.push(`### Node ${process.version}\n`)
+    out.push(`### Node ${process.version}, ${backend} backend\n`)
     out.push(`iconv-lite \`${version}\` @ \`${iconvCommit().slice(0, 12)}\`\n`)
     out.push("| Test file | ✓ pass | ✗ fail |")
     out.push("| --- | --- | --- |")

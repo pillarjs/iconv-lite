@@ -6,7 +6,13 @@ import type { DecoderStream } from "iconv-lite"
 import fs from "fs"
 import path from "path"
 import vm from "vm"
-import iconv from "iconv-lite"
+
+// WPT_BACKEND picks the entry point under test: "node" (default) or "web".
+export const backend = process.env.WPT_BACKEND || "node"
+if (backend !== "node" && backend !== "web") {
+  throw new Error(`WPT_BACKEND must be "node" or "web", got "${backend}"`)
+}
+const { default: iconv } = backend === "web" ? await import("iconv-lite/web") : await import("iconv-lite")
 
 // Build the WHATWG label -> canonical-name map from the same encodings table the
 // tests use, so `decoder.encoding` reports the spec's canonical name. The map is

@@ -168,8 +168,10 @@ jobs:
         if: matrix.node-version != '22.0.0'
         shell: bash
         run: |
-          for wpt_file in single-byte-decoder textencoder-constructor-non-utf textdecoder-labels textdecoder-mistakes; do
-            node test/wpt/run.ts "$wpt_file" --strict || exit 1
+          for backend in node web; do
+            for wpt_file in single-byte-decoder textencoder-constructor-non-utf textdecoder-labels textdecoder-mistakes; do
+              WPT_BACKEND=$backend node test/wpt/run.ts "$wpt_file" --strict || exit 1
+            done
           done
 
       - name: WPT encoding conformance report

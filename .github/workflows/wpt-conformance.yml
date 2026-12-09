@@ -23,12 +23,13 @@ concurrency:
 
 jobs:
   report:
-    name: Report (Node ${{ matrix.node }})
+    name: Report (Node ${{ matrix.node }}, ${{ matrix.backend }})
     runs-on: ubuntu-latest
     strategy:
       fail-fast: false
       matrix:
         node: [22, 24] # from v22 to the latest LTS
+        backend: [node, web]
     steps:
       - uses: actions/checkout@v7
         with:
@@ -43,16 +44,18 @@ jobs:
         run: npm install --include=dev
 
       - name: Generate conformance report
-        run: node test/wpt/report.ts > "section-${{ matrix.node }}.md"
+        env:
+          WPT_BACKEND: ${{ matrix.backend }}
+        run: node test/wpt/report.ts > "section-${{ matrix.node }}-${{ matrix.backend }}.md"
 
       - name: Show in job summary
-        run: cat "section-${{ matrix.node }}.md" >> "$GITHUB_STEP_SUMMARY"
+        run: cat "section-${{ matrix.node }}-${{ matrix.backend }}.md" >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload section
         uses: actions/upload-artifact@v7
         with:
-          name: wpt-section-${{ matrix.node }}
-          path: section-${{ matrix.node }}.md
+          name: wpt-section-${{ matrix.node }}-${{ matrix.backend }}
+          path: section-${{ matrix.node }}-${{ matrix.backend }}.md
 
   publish:
     name: Publish tracking issue
@@ -71,7 +74,7 @@ jobs:
             echo '<!-- wpt-conformance-report -->'
             echo '## WPT encoding conformance — iconv-lite'
             echo ''
-            echo 'Upstream [web-platform-tests `encoding/`](https://github.com/web-platform-tests/wpt/tree/master/encoding) run unmodified against iconv-lite (via a `TextDecoder`/`TextEncoder` shim), across Node LTS versions. Failures are real gaps vs the WHATWG Encoding Standard.'
+            echo 'Upstream [web-platform-tests `encoding/`](https://github.com/web-platform-tests/wpt/tree/master/encoding) run unmodified against iconv-lite (via a `TextDecoder`/`TextEncoder` shim), across Node LTS versions and both backends (`node` and `web`). Failures are real gaps vs the WHATWG Encoding Standard.'
             echo ''
             cat $(ls -v section-*.md)
             echo ''
