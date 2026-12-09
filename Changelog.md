@@ -2,6 +2,8 @@
 
 ### 🚀 Improvements
 
+- Speed up short inputs on the Web backend about 1.8–4x for single-byte, double-byte, EUC-JP and ISO-2022-JP codecs. Output arrays of up to 64 bytes no longer allocate their own `ArrayBuffer`, and up to 32 decoded characters become a string without `TextDecoder`. As on Node, such short decoded output keeps a lone surrogate instead of replacing it with U+FFFD; no built-in codec produces one there.
+
 - Speed up UTF-32 encoding and decoding, about 4–6x for short input in Node.js. Decoders share one buffer for the decoded characters instead of allocating one per call, encoders use the backend's pooled output, and big-endian input and output are byte-swapped one code point at a time.
 
 ## 1.0.0-beta.3

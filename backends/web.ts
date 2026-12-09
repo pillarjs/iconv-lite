@@ -7,6 +7,8 @@ import type { NativeUint8Array, NativeUint8ArrayConstructor } from "../lib/byte-
 
 import type { Backend } from "../lib/iconv.js"
 
+// V8 keeps typed arrays of up to 64 bytes on its heap; an ArrayBuffer of any size costs far more.
+const SMALL_ARRAY_BYTES = 64
 const utf8Encoder = new TextEncoder()
 const utf16Decoder = new TextDecoder("utf-16le", { ignoreBOM: true })
 const HEX_BYTES = Array.from({ length: 256 }, (_, byte) => byte.toString(16).padStart(2, "0"))
@@ -45,14 +47,17 @@ export default {
   // Encoder string input: use str directly, .length, .charCodeAt(i).
   // Encoder bytes output: allocBytes() -> use Uint8Array -> bytesToResult().
   allocBytes (numBytes, fill) {
-    const arr = new Uint8Array(new ArrayBuffer(numBytes))
+    // Larger arrays get an explicit ArrayBuffer: codecs that read `.buffer` would otherwise create it late.
+    const arr = numBytes <= SMALL_ARRAY_BYTES ? new Uint8Array(numBytes) : new Uint8Array(new ArrayBuffer(numBytes))
     if (fill != null) {
       arr.fill(fill)
     }
     return arr
   },
   bytesToResult (bytes, finalLen) {
-    return bytes.subarray(0, finalLen)
+    if (finalLen === bytes.length) return bytes
+    // A view would create the ArrayBuffer that a short array avoids; copying is cheaper.
+    return bytes.length <= SMALL_ARRAY_BYTES ? bytes.slice(0, finalLen) : bytes.subarray(0, finalLen)
   },
   concatByteResults (bufs) {
     bufs = bufs.filter((b) => b.length > 0)
@@ -63,7 +68,7 @@ export default {
     }
 
     const totalLen = bufs.reduce((a, b) => a + b.length, 0)
-    const res = new Uint8Array(new ArrayBuffer(totalLen))
+    const res = new Uint8Array(totalLen)
     let curPos = 0
     for (let i = 0; i < bufs.length; i++) {
       res.set(bufs[i], curPos)
@@ -75,10 +80,19 @@ export default {
   // Decoder bytes input: use only array access + .length, so both Buffer-s and Uint8Array-s work.
   // Decoder string output: allocRawChars -> use Uint16Array -> rawCharsToResult().
   allocRawChars (numChars) {
-    return new Uint16Array(new ArrayBuffer(numChars * Uint16Array.BYTES_PER_ELEMENT))
+    return numChars <= SMALL_ARRAY_BYTES / 2
+      ? new Uint16Array(numChars)
+      : new Uint16Array(new ArrayBuffer(numChars * Uint16Array.BYTES_PER_ELEMENT))
   },
   rawCharsToResult (rawChars, finalLen) {
     if (finalLen === 0) return ""
+    if (finalLen <= SMALL_ARRAY_BYTES / 2) {
+      // Like the Node backend, short outputs keep lone surrogates instead of replacing them.
+      const chars = finalLen === rawChars.length
+        ? rawChars
+        : rawChars.length <= SMALL_ARRAY_BYTES / 2 ? rawChars.slice(0, finalLen) : rawChars.subarray(0, finalLen)
+      return String.fromCharCode.apply(null, chars as unknown as number[])
+    }
     rawChars = rawChars.subarray(0, finalLen)
     // NOTE: TextDecoder will convert all invalid surrogates to '�'-s.
     const res = utf16Decoder.decode(rawChars)
