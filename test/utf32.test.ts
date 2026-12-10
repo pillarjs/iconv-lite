@@ -1,4 +1,6 @@
 import { expect } from "vitest"
+import type { Backend } from "iconv-lite"
+import Iconv from "../lib/iconv.js"
 import utils from "./helpers/utils.js"
 const iconv = utils.requireIconv()
 const hex = utils.hex
@@ -362,4 +364,23 @@ describe("UTF-32 shared buffers and alignment", function () {
       expect(decoder.write(longBytes.subarray(0, 33)) + decoder.write(longBytes.subarray(33)) + (decoder.end() ?? "")).toBe(long)
     })
   }
+})
+
+describe("UTF-32 with large chunks and custom backends", function () {
+  it("decodes a large file streamed in chunks of falling size", function () {
+    const text = "Grüße, 世界 😀 ".repeat(2000)
+    const bytes = iconv.encode(text, "utf32le")
+    const decoder = iconv.getDecoder("utf32le")
+    const chunks = [bytes.subarray(0, 65536), bytes.subarray(65536, 98304), bytes.subarray(98304)]
+    expect(chunks.map(chunk => decoder.write(chunk)).join("") + (decoder.end() ?? "")).toBe(text)
+  })
+
+  it("encodes into a custom backend whose output starts at an odd offset", function () {
+    const backend: Backend = Object.assign(Object.create(iconv.backend), {
+      // A pooling backend may hand out views that are not 4-byte aligned.
+      allocBytes (numBytes: number, fill?: number) { return iconv.backend.allocBytes(numBytes + 1, fill).subarray(1) }
+    })
+    const instance = new Iconv(backend)
+    expect(hex(instance.encode("a😀", "utf32be"), true)).toBe("00 00 00 61 00 01 f6 00")
+  })
 })

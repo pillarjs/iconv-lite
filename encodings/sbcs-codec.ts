@@ -17,10 +17,6 @@ class SBCSCodec {
   declare asciiDecodes: boolean
 
   constructor (codecOptions: SBCSOptions, iconv: WebIconv) {
-    if (!codecOptions) {
-      throw new Error("SBCS codec is called without the data.")
-    }
-
     if (!codecOptions.chars || (codecOptions.chars.length !== 128 && codecOptions.chars.length !== 256)) {
       throw new Error("Encoding '" + codecOptions.type + "' has incorrect 'chars' (must be of len 128 or 256)")
     }
@@ -250,9 +246,7 @@ class SBCSDecoder {
       }
       const asciiLength = asciiPrefixLength(buf)
       if (asciiLength === buf.length) return this.backend.decodeBytes(buf, "binary")
-      if (asciiLength >= ASCII_RUN_LENGTH) {
-        return this.backend.decodeBytes(buf.subarray(0, asciiLength), "binary") + this.#decodeBytes(buf.subarray(asciiLength))
-      }
+      return this.backend.decodeBytes(buf.subarray(0, asciiLength), "binary") + this.#decodeBytes(buf.subarray(asciiLength))
     }
     return this.#decodeBytes(buf)
   }

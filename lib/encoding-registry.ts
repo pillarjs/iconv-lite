@@ -77,7 +77,6 @@ export default class EncodingRegistry {
   }
 
   static #key (label: string, registry: object) {
-    if (typeof label !== "string") throw new TypeError("Encoding labels must be strings")
     // Internal codec keys (such as _sbcs) are referenced verbatim by definitions.
     if (Object.hasOwn(registry, label)) return label
     const name = canonicalizeEncoding(label)

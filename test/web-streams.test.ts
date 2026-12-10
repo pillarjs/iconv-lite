@@ -1,4 +1,4 @@
-import { expect } from "vitest"
+import { expect, vi } from "vitest"
 import Iconv from "../lib/iconv.js"
 import utils from "./helpers/utils.js"
 
@@ -442,5 +442,18 @@ describe("Web Streams", function () {
     for (const encoding of ["hex", "base64"]) {
       expect(() => iconv.encodeWebStream(encoding, { invalidCharHandler: () => "" })).toThrowError(/not supported/)
     }
+  })
+})
+
+describe("Web Streams without TransformStream", function () {
+  afterEach(function () { vi.unstubAllGlobals() })
+
+  it("reports missing support and explains the error in older runtimes", function () {
+    vi.stubGlobal("TransformStream", undefined)
+    const instance = new Iconv(defaultIconv.backend)
+    expect(instance.supportsWebStreams).toBe(false)
+    const message = "iconv-lite Web Streams require a global TransformStream implementation."
+    expect(() => instance.encodeWebStream("utf8")).toThrow(message)
+    expect(() => instance.decodeWebStream("utf8")).toThrow(message)
   })
 })

@@ -22,4 +22,10 @@ describe("CESU-8 codec", function () {
     expect(iconv.decode(utils.bytes("eda081edb080"), "cesu8")).toBe("𐐀")
     expect(iconv.decode(utils.bytes("eda0bdedb8b1"), "cesu8")).toBe("😱")
   })
+
+  it("replaces overlong and stray bytes but keeps the Modified UTF-8 NUL", function () {
+    expect(iconv.decode(utils.bytes("41 c0 80 42"), "cesu8")).toBe("A\u0000B")
+    expect(iconv.decode(utils.bytes("41 c1 81 42"), "cesu8")).toBe("A\uFFFDB")
+    expect(iconv.decode(utils.bytes("41 80 42"), "cesu8")).toBe("A\uFFFDB")
+  })
 })

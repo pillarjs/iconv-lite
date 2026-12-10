@@ -94,10 +94,8 @@ export default {
       return String.fromCharCode.apply(null, chars as unknown as number[])
     }
     rawChars = rawChars.subarray(0, finalLen)
-    // NOTE: TextDecoder will convert all invalid surrogates to '�'-s.
-    const res = utf16Decoder.decode(rawChars)
-    if (res.length !== finalLen) { throw new Error("TextDecoder returned different length string on array " + rawChars) }
-    return res
+    // TextDecoder turns each lone surrogate into one U+FFFD, so the length stays finalLen.
+    return utf16Decoder.decode(rawChars)
   }
 
   // Optimizations

@@ -1,8 +1,9 @@
-import type { Backend, WebIconv, EncodeOptions, DecodeOptions, ConstructorCodec, CodecOptions } from "iconv-lite"
+import type { Backend, WebIconv, EncodeOptions, DecodeOptions, ConstructorCodec, CodecOptions, EncodingDefinitions } from "iconv-lite"
 import { expect } from "vitest"
 import Iconv from "../lib/iconv.js"
 import utils from "./helpers/utils.js"
 import * as utf7 from "../encodings/utf7.js"
+import dbcsData from "../encodings/dbcs-data.js"
 
 const defaultIconv = utils.requireIconv()
 
@@ -183,4 +184,26 @@ describe("External encodings", function () {
       expect((await output).join("")).toBe(text)
     }
   })
+})
+
+describe("Malformed custom tables", function () {
+  const ascii = ["0", "\u0000", 127]
+  const gb18030 = dbcsData.gb18030 as { table: () => unknown[] }
+
+  for (const [name, definition, message] of [
+    ["a single-byte table of the wrong length", { type: "_sbcs", chars: "abc" }, "has incorrect 'chars' (must be of len 128 or 256)"],
+    ["a double-byte encoding without a table", { type: "_dbcs" }, "has no data"],
+    ["a byte that is both a character and a lead byte", { type: "_dbcs", table: () => [ascii, ["80", "€"], ["8040", "中"]] }, "Overwrite byte"],
+    ["a lone surrogate in a row", { type: "_dbcs", table: () => [ascii, ["8140", "\uD840x"]] }, "Incorrect surrogate pair"],
+    ["a hole in a generated row", { type: "_dbcs", table: () => [ascii, ["8140", "中", null]] }, "Incorrect type 'object'"],
+    ["a row that runs past its lead byte", { type: "_dbcs", table: () => [ascii, ["81f0", "中".repeat(17)]] }, "too long"],
+    ["a GB18030 variant with a two-byte code where four-byte codes start", { ...gb18030, table: () => [...gb18030.table(), ["8130", "中"]] }, "gb18030 decode tables conflict at byte 2"],
+    ["a GB18030 variant with a three-byte code where four-byte codes start", { ...gb18030, table: () => [...gb18030.table(), ["813081", "中"]] }, "gb18030 decode tables conflict at byte 3"]
+  ] as const) {
+    it(`reports ${name} on first use`, function () {
+      const instance = new Iconv(defaultIconv.backend)
+      instance.addEncoding({ "x-broken": definition } as unknown as EncodingDefinitions<Uint8Array>)
+      expect(() => instance.encode("a", "x-broken")).toThrow(message)
+    })
+  }
 })

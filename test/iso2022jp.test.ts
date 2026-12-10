@@ -349,3 +349,11 @@ describe("ISO-2022-JP codec", function () {
     expect(utils.hex(iconv.encode("é", "iso-2022-jp", { invalidCharHandler: () => "ｶﾞ" }))).toBe(utils.hex(iconv.encode("カ゛", "iso-2022-jp")))
   })
 })
+
+describe("ISO-2022-JP with invalidCharHandler", function () {
+  it("switches back to ASCII after the replacement for a trailing lone surrogate", function () {
+    const encoder = iconv.getEncoder("iso2022jp", { invalidCharHandler: () => "語" })
+    const bytes = utils.concatBufs([encoder.write("日本\uD800")!, encoder.end()!])
+    expect(utils.hex(bytes)).toBe("1b 24 42 46 7c 4b 5c 38 6c 1b 28 42")
+  })
+})

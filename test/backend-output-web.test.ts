@@ -45,3 +45,14 @@ describe("Web backend character output", function () {
     expect(backend.rawCharsToResult(long, 40)).toBe("�" + "a".repeat(39))
   })
 })
+
+describe("Web backend without native hex and base64", function () {
+  // Node.js 22-24 and older browsers lack Uint8Array#toHex and #toBase64.
+  for (const [method, encoding, expected] of [["toHex", "hex", "000fff7a"], ["toBase64", "base64", "AA//eg=="]] as const) {
+    it(`decodes bytes to ${encoding} without Uint8Array#${method}`, function () {
+      const bytes = Uint8Array.of(0x00, 0x0F, 0xFF, 0x7A)
+      Object.defineProperty(bytes, method, { value: undefined })
+      expect(backend.decodeBytes(bytes, encoding)).toBe(expected)
+    })
+  }
+})

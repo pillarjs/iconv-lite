@@ -106,5 +106,18 @@ describe("DBCS sequences in custom tables", function () {
     const invalidCharHandler = () => true
     expect(iconv.encode("őx", "x-seq", { invalidCharHandler })).toBeNull()
     expect(iconv.encode("áẽx", "x-seq", { invalidCharHandler })).toBeNull()
+    expect(iconv.encode("xő", "x-seq", { invalidCharHandler })).toBeNull()
+  })
+
+  it("cancels the write when the prefix fails after a replacement for the next character", function () {
+    // The handler keeps the default for ☃ or replaces it with "x", then cancels on the prefix's ő.
+    for (const replacement of [undefined, "x"]) {
+      const invalidCharHandler = (char: string) => char === "ő" ? true : replacement
+      expect(iconv.encode("ő☃", "x-seq", { invalidCharHandler })).toBeNull()
+    }
+  })
+
+  it("replaces each byte of a three-byte code cut off at the end", function () {
+    expect(iconv.decode(utils.bytes("41 8f a1"), "x-seq")).toBe("A\uFFFD\uFFFD")
   })
 })

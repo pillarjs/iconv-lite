@@ -81,4 +81,14 @@ describe("invalidCharHandler (Node streams)", function () {
     encoder.end("\uD800")
     assert.strictEqual(await errored, error)
   })
+
+  it("emits stream errors when a handler rejects a character in a written chunk", async function () {
+    const error = new Error("No arrows in windows-1252")
+    const encoder = iconv.encodeStream("latin1", {
+      invalidCharHandler () { throw error }
+    })
+    const errored = new Promise(resolve => encoder.once("error", resolve))
+    encoder.write("Next → page")
+    assert.strictEqual(await errored, error)
+  })
 })
