@@ -281,3 +281,11 @@ describe("UTF-7-IMAP codec", function () {
     expect(trail ? res + trail : res).toBe("A\u2262\u0391.")
   })
 })
+
+describe("UTF-7 runs of emoji", function () {
+  it("round-trips several emoji runs of falling length in one message", function () {
+    const text = "Hi " + "😀".repeat(70) + " and " + "🎉".repeat(65) + " and " + "👍".repeat(30) + "!"
+    const encoded = iconv.encode(text, "utf7")
+    expect(iconv.decode(encoded, "utf7")).toBe(text)
+  })
+})

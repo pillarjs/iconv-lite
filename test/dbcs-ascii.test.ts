@@ -84,3 +84,17 @@ describe("DBCS ASCII blocks", function () {
     expect(utils.hex(instance.encode("aX".repeat(64), "asciisequence"))).toBe("81 40 ".repeat(64).trim())
   })
 })
+
+describe("DBCS text that starts with CJK", function () {
+  it("encodes a long GBK line whose first characters are CJK", function () {
+    const text = "价格：" + " 100 CNY, shipping included.".repeat(4)
+    const expected = utils.bytes(Array.from(text, char => [...iconv.encode(char, "gbk")]).flat())
+    expect(iconv.encode(text, "gbk")).toStrictEqual(expected)
+  })
+
+  it("decodes Japanese EUC-JP text after a long ASCII header", function () {
+    const header = "Subject: =?EUC-JP?B?...?= Content-Type: text/plain; charset=EUC-JP\r\n"
+    const bytes = utils.concatBufs([iconv.encode(header, "eucjp"), utils.bytes("c6fc cbdc b8ec")])
+    expect(iconv.decode(bytes, "eucjp")).toBe(header + "日本語")
+  })
+})

@@ -1,6 +1,8 @@
 import whatwgAliases from "../encodings/whatwg-aliases.js"
 import { expect } from "vitest"
 import utils from "./helpers/utils.js"
+import Iconv from "../lib/iconv.js"
+import getEncodings from "../encodings/index.js"
 import { canonicalizeEncoding } from "../lib/utils.js"
 
 const iconv = utils.requireIconv()
@@ -301,5 +303,18 @@ describe("Windows Unicode code page aliases (#109)", function () {
       })).toStrictEqual(utils.bytes([0x41, 0x21]))
       expect(calls).toStrictEqual([["\uD800", 1]])
     }
+  })
+})
+
+describe("Misuse of the public API", function () {
+  it("tells callers who pass a string to decode() to pass bytes", function () {
+    expect(() => iconv.decode("already text" as unknown as Uint8Array, "utf8"))
+      .toThrow(new TypeError("iconv-lite can't decode() strings. Please pass Buffer or Uint8Array instead."))
+  })
+
+  it("rejects a null definition assigned directly to iconv.encodings", function () {
+    const instance = new Iconv(iconv.backend)
+    instance.encodings = { ...getEncodings(), legacy: null } as unknown as typeof instance.encodings
+    expect(() => instance.encode("a", "legacy")).toThrow("Invalid encoding definition: legacy")
   })
 })
