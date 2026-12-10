@@ -123,7 +123,7 @@ A `perf:` change states measured numbers, never estimates: run `npm run test:per
 ## Testing
 
 - **Bug fix: test first**, confirm it fails, then fix and re-run.
-- **Cover every line you add or change**: `npm run test:cov` must stay above the thresholds in `vitest.config.ts` (90% statements, branches and lines, 95% functions). Every fast path needs a test that reaches it and one for its fallback.
+- **Cover every line you add or change**: `npm run test:cov` must stay above the thresholds in `vitest.config.ts`. Every fast path needs a test that reaches it and one for its fallback.
 - **Build before testing exports**: Vitest runs the TypeScript sources through aliases, but `test/esm.node.test.ts`, `npm run size` and `npm run test:wpt` use `dist/`. Run `npm run build` after changing an entry point or `exports`.
 - **Run targeted tests while working**, then `npm test`, `npm run typecheck` and `npm run lint` before pushing.
 

@@ -27,7 +27,8 @@ export default defineConfig({
       include: ["lib/**/*.ts", "encodings/**/*.ts", "backends/**/*.ts"],
       exclude: ["**/*.d.ts"],
       reporter: ["text", "lcov", "html"],
-      thresholds: { statements: 90, branches: 90, functions: 95, lines: 90 }
+      // Set from Node.js 24, the lowest: Node.js 22-24 skip the Uint8Array.fromBase64 and #toBase64 paths.
+      thresholds: { statements: 98, branches: 98, functions: 100, lines: 98 }
     }
   }
 })
