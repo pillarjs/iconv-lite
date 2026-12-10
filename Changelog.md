@@ -8,6 +8,10 @@
 
 - Speed up UTF-32 encoding and decoding, about 4–6x for short input in Node.js. Decoders share one buffer for the decoded characters instead of allocating one per call, encoders use the backend's pooled output, and big-endian input and output are byte-swapped one code point at a time.
 
+### 🐞 Bug fixes
+
+- Fix custom double-byte tables registered with `addEncoding()` that map one code to three or more characters. Decoding dropped characters. Encoding matched such sequences by their first character only, so `ááã` encoded as the code for `áâã`, and a shorter sequence could erase a longer one that starts with it. Encoders also dropped an unfinished sequence prefix, such as `áâ` followed by another character, and the character after a sequence start without its own code; they now encode each character of the prefix on its own. Built-in encodings are unchanged.
+
 ## 1.0.0-beta.3
 
 ### 🚀 Improvements
