@@ -12,8 +12,10 @@ npm run test:wpt                                  # Run supported tests
 node test/wpt/run.ts textdecoder-mistakes --strict # Filter by filename
 node test/wpt/run.ts "" --strict                   # Fail on any assertion failure
 node test/wpt/report.ts                           # Markdown conformance report
+WPT_BACKEND=web npm run test:wpt                  # Same, against iconv-lite/web
 ```
 
+The tests use the Node backend by default; `WPT_BACKEND=web` switches to `iconv-lite/web`.
 API and mapping checks run in Node. Browser/XHR and iframe variants are not covered.
 CI enforces selected files with `--strict` and generates the conformance report.
 
