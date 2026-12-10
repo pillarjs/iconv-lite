@@ -19,7 +19,6 @@ interface DBCSOptions {
   encodingName: string
   table: () => MappingTable
   leadBytes?: number[][]
-  eucjp?: boolean
   gb18030?: () => GB18030Ranges
   gb18030Decode?: () => GB18030Ranges
   gb18030EncoderTable?: Record<number, number | null>
@@ -60,7 +59,6 @@ class DBCSCodec {
   /** The decode trie flattened: the value for `byte` in node `n` is at `n << 8 | byte`. */
   declare decodeTable: Int32Array
   declare decodeTableSeq: number[][]
-  declare eucjp: boolean
   declare gb18030: GB18030Ranges | undefined
   declare gb18030EncoderTable: Record<number, number | null> | undefined
   /** The smallest and largest code point in `gb18030EncoderTable`, to skip it for others. */
@@ -78,7 +76,6 @@ class DBCSCodec {
 
   constructor (codecOptions: DBCSOptions, iconv: WebIconv) {
     this.encodingName = codecOptions.encodingName
-    if (!codecOptions) { throw new Error("DBCS codec is called without the data.") }
     if (!codecOptions.table) { throw new Error("Encoding '" + this.encodingName + "' has no data.") }
 
     // Load tables.
@@ -108,12 +105,6 @@ class DBCSCodec {
     // is a single error instead of a stray byte followed by a new sequence.
     for (const [from, to] of codecOptions.leadBytes || []) {
       for (let lead = from; lead <= to; lead++) this._getDecodeTrieNode(lead << 8)
-    }
-
-    this.eucjp = !!codecOptions.eucjp
-    if (this.eucjp) {
-      // JIS X 0212 sequences buffer both prefix bytes, even for unassigned rows.
-      for (let lead = 0xA1; lead <= 0xFE; lead++) this._getDecodeTrieNode(0x8F0000 | (lead << 8))
     }
 
     // GBK uses GB18030 decoding without enabling its algorithmic encoder.
@@ -673,8 +664,8 @@ class DBCSHandlerEncoder<Bytes extends Uint8Array> {
     const tableCode = this.#codec.gb18030EncoderTable?.[code]
     if (tableCode !== undefined) return tableCode ?? UNASSIGNED
     const ranges = this.#codec.gb18030
+    // ASCII, below the first range, is always in the table.
     const index = findIdx(ranges.uChars, code)
-    if (index === -1) return UNASSIGNED
     const pointer = ranges.gbChars[index] + code - ranges.uChars[index]
     return (0x81 + Math.floor(pointer / 12600)) * 0x1000000 +
       (0x30 + Math.floor(pointer / 1260) % 10) * 0x10000 +
@@ -795,7 +786,6 @@ class DBCSDecoder {
   declare decodeTable: Int32Array
   declare decodeTableSeq: number[][]
   declare gb18030: GB18030Ranges | undefined
-  declare eucjp: boolean
 
   #defaultCharUnicode: string
   #fatal: boolean
@@ -814,7 +804,6 @@ class DBCSDecoder {
     this.#defaultCharUnicode = getDefaultCharUnicode(options)
     this.#fatal = !!options?.fatal
     this.gb18030 = codec.gb18030Decode
-    this.eucjp = codec.eucjp
   }
 
   #fail (buf?: Uint8Array | number[], start = 0): never {
@@ -887,11 +876,7 @@ class DBCSDecoder {
         // TODO: Callback with seq.
         uCode = 0xFFFD
         errors?.push(j)
-        // EUC-JP consumes a JIS X 0212 prefix together with an invalid third
-        // byte, restoring only an ASCII byte to the input queue.
-        if (this.eucjp && i - seqStart === 2) {
-          if (curByte < 0x80) i--
-        } else if (i - seqStart !== 1 || curByte < 0x80) {
+        if (i - seqStart !== 1 || curByte < 0x80) {
           // Other invalid pairs consume a non-ASCII second byte with the lead.
           // Later errors in GB18030 retry after the first byte.
           // seqStart is negative when the sequence began in a previous chunk,
@@ -923,7 +908,7 @@ class DBCSDecoder {
       } else if (uCode <= NODE_START) { // Go to next trie node.
         nodeIdx = NODE_START - uCode
         continue
-      } else if (uCode <= SEQ_START) { // Output a sequence of chars.
+      } else { // Output a sequence of chars: the table holds no other values.
         const seq = this.decodeTableSeq[SEQ_START - uCode]
         // A sequence can have more characters than bytes; each remaining byte needs a slot.
         if (j + seq.length + buf.length - 1 - i > newBuf.length) {
@@ -936,7 +921,7 @@ class DBCSDecoder {
           newBuf[j++] = uCode
         }
         uCode = seq[seq.length - 1]
-      } else { throw new Error("iconv-lite internal error: invalid decoding table value " + uCode + " at " + nodeIdx + "/" + curByte) }
+      }
 
       // Write the character to buffer, handling higher planes using surrogate pair.
       if (uCode >= 0x10000) {
@@ -980,7 +965,7 @@ class DBCSDecoder {
       }
     }
     if (this.prevBytes.length === 0) return ""
-    if (this.gb18030 || this.eucjp) {
+    if (this.gb18030) {
       // End-of-input consumes the entire incomplete sequence as one error.
       this.prevBytes.length = 0
       this.nodeIdx = 0
