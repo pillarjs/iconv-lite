@@ -25,7 +25,7 @@ export default defineConfig({
     coverage: {
       provider: "v8",
       include: ["lib/**/*.ts", "encodings/**/*.ts", "backends/**/*.ts"],
-      exclude: ["**/*.d.ts", "lib/index-web.ts"],
+      exclude: ["**/*.d.ts"],
       reporter: ["text", "lcov", "html"],
       thresholds: { statements: 90, branches: 90, functions: 95, lines: 90 }
     }
