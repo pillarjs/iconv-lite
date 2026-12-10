@@ -10,8 +10,9 @@ import { forEachVlqRun } from "./vlq-runs.js"
 type GB18030Ranges = { uChars: number[], gbChars: number[] }
 type MappingTable = string | (MappingTable | number)[]
 interface EncodeSequence {
-  [code: number]: number | EncodeSequence | undefined
-  [-1]?: number
+  [code: number]: number | number[] | EncodeSequence | undefined
+  // A code for the sequence so far, or each character's own code (UNASSIGNED if none) when it breaks off.
+  [-1]?: number | number[]
 }
 interface EncodingToken { char: string, index: number, replacement?: boolean }
 interface DBCSOptions {
@@ -41,6 +42,16 @@ const GB18030_MAX_POINTER = 1237575
 
 for (let i = 0; i < 0x100; i++) { UNASSIGNED_NODE[i] = UNASSIGNED }
 
+// Writes a 1-4 byte code for the rarer paths; the encoder's main loop inlines this.
+function writeCode (buf: Uint8Array, j: number, code: number, defaultCharByte: number) {
+  if (code === UNASSIGNED) code = defaultCharByte
+  if (code >= 0x1000000) buf[j++] = code >>> 24
+  if (code >= 0x10000) buf[j++] = (code >>> 16) & 0xFF
+  if (code >= 0x100) buf[j++] = (code >>> 8) & 0xFF
+  buf[j++] = code & 0xFF
+  return j
+}
+
 // Class DBCSCodec reads and initializes mapping tables.
 class DBCSCodec {
   declare asciiCompatible: boolean
@@ -60,6 +71,8 @@ class DBCSCodec {
   /** The 1-2 byte code of each BMP character, or 0 when the general encoder path must decide. */
   declare encodeSimple: Uint16Array
   declare encodeTableSeq: EncodeSequence[]
+  declare maxSeqLength: number
+  declare _seqFirstChars: number[]
   declare _vlqRunNode: number[] | undefined
   declare _vlqRunBlockAddr: number | undefined
 
@@ -170,6 +183,7 @@ class DBCSCodec {
     // means end of sequence (needed when one sequence is a strict subsequence of another).
     // Objects are kept separately from encodeTable to increase performance.
     this.encodeTableSeq = []
+    this._seqFirstChars = []
 
     // Some chars can be decoded, but need not be encoded.
     const skipEncodeChars: Record<number, boolean> = {}
@@ -191,6 +205,7 @@ class DBCSCodec {
         if (Object.prototype.hasOwnProperty.call(codecOptions.encodeAdd, uChar)) { this._setEncodeChar(uChar.charCodeAt(0), codecOptions.encodeAdd[uChar]) }
       }
     }
+    this._setSequenceFallbacks()
     // Custom tables may remap ASCII or use it as a sequence prefix.
     this.asciiCompatible = true
     for (let code = 0; code < 0x80; code++) {
@@ -344,20 +359,43 @@ class DBCSCodec {
       if (bucket[low] !== UNASSIGNED) node[DEF_CHAR] = bucket[low] // If a char was set before - make it a single-char subsequence.
       bucket[low] = SEQ_START - this.encodeTableSeq.length
       this.encodeTableSeq.push(node)
+      this._seqFirstChars.push(uCode)
     }
 
     // Traverse the character tree, allocating new nodes as needed.
     for (let j = 1; j < seq.length - 1; j++) {
-      const oldVal = node[uCode]
-      if (typeof oldVal === "object") { node = oldVal } else {
-        node = node[uCode] = {}
+      const oldVal = node[seq[j]]
+      if (typeof oldVal === "object") { node = oldVal as EncodeSequence } else {
+        node = node[seq[j]] = {}
         if (oldVal !== undefined) { node[DEF_CHAR] = oldVal }
       }
     }
 
-    // Set the leaf to given dbcsCode.
+    // Set the leaf to given dbcsCode, keeping a longer sequence that continues from it.
     uCode = seq[seq.length - 1]
-    node[uCode] = dbcsCode
+    const leaf = node[uCode]
+    if (typeof leaf === "object") (leaf as EncodeSequence)[DEF_CHAR] = dbcsCode
+    else node[uCode] = dbcsCode
+  }
+
+  // Gives every sequence node a DEF_CHAR, so an encoder can write a prefix that breaks off.
+  _setSequenceFallbacks () {
+    const ownCode = (uCode: number) => {
+      const code = this.encodeTable[uCode >> 8]?.[uCode & 0xFF] ?? UNASSIGNED
+      if (code > SEQ_START) return code
+      const def = this.encodeTableSeq[SEQ_START - code][DEF_CHAR]
+      return typeof def === "number" ? def : UNASSIGNED
+    }
+    this.maxSeqLength = 0
+    const visit = (node: EncodeSequence, prefix: number[]) => {
+      this.maxSeqLength = Math.max(this.maxSeqLength, prefix.length + 1)
+      node[DEF_CHAR] ??= prefix.map(ownCode)
+      for (const key of Object.keys(node)) {
+        const child = node[Number(key)]
+        if (key !== "-1" && typeof child === "object" && !Array.isArray(child)) visit(child, [...prefix, Number(key)])
+      }
+    }
+    for (let idx = 0; idx < this.encodeTableSeq.length; idx++) visit(this.encodeTableSeq[idx], [this._seqFirstChars[idx]])
   }
 
   _fillEncodeTable (nodeIdx: number, prefix: number, skipEncodeChars: Record<number, boolean>) {
@@ -397,6 +435,7 @@ class DBCSEncoder<Bytes extends Uint8Array> {
   declare encodeTable: number[][]
   declare encodeSimple: Uint16Array
   declare encodeTableSeq: EncodeSequence[]
+  declare maxSeqLength: number
   declare gb18030: GB18030Ranges | undefined
   declare gb18030EncoderTable: Record<number, number | null> | undefined
   declare gb18030TableMin: number
@@ -415,6 +454,7 @@ class DBCSEncoder<Bytes extends Uint8Array> {
     this.encodeTable = codec.encodeTable
     this.encodeSimple = codec.encodeSimple
     this.encodeTableSeq = codec.encodeTableSeq
+    this.maxSeqLength = codec.maxSeqLength
     this.#defaultCharByte = defaultCharByte
     this.gb18030 = codec.gb18030
     this.gb18030EncoderTable = codec.gb18030EncoderTable
@@ -431,8 +471,8 @@ class DBCSEncoder<Bytes extends Uint8Array> {
         return this.backend.concatByteResults([prefix, this.write(str.slice(nonAscii))])
       }
     }
-    // A pending surrogate or sequence may emit output before the new input.
-    const pendingChars = (this.leadSurrogate === -1 ? 0 : 1) + (this.seqObj === undefined ? 0 : 1)
+    // A pending surrogate or sequence prefix may emit output before the new input.
+    const pendingChars = (this.leadSurrogate === -1 ? 0 : 1) + (this.seqObj === undefined ? 0 : this.maxSeqLength)
     const newBuf = this.backend.allocBytes((str.length + pendingChars) * (this.gb18030 ? 4 : 3))
     let leadSurrogate = this.leadSurrogate
     let seqObj = this.seqObj
@@ -496,28 +536,24 @@ class DBCSEncoder<Bytes extends Uint8Array> {
       let writeReplacement = false
       if (seqObj !== undefined) { // We are in the middle of the sequence
         // UNASSIGNED shares the DEF_CHAR key; it must not complete the sequence.
-        let resCode = uCode === UNASSIGNED ? undefined : seqObj[uCode]
+        const resCode = uCode === UNASSIGNED ? undefined : seqObj[uCode]
         if (typeof resCode === "object") { // Sequence continues.
           seqObj = resCode
           continue
         } else if (typeof resCode === "number") { // Sequence finished. Write it.
           dbcsCode = resCode
-        } else if (resCode == null) { // Current character is not part of the sequence.
-          // Try default character for this sequence
-          resCode = seqObj[DEF_CHAR]
-          if (resCode !== undefined) {
-            dbcsCode = resCode // Found. Write it.
-            if (uCode === UNASSIGNED) {
-              // Emit the prefix before the replacement, retaining any queued character.
-              writeReplacement = true
-            } else {
-              nextChar = uCode // Current character will be written too in the next iteration.
-            }
+        } else { // Current character is not part of the sequence: write its prefix.
+          let prefix = seqObj[DEF_CHAR]!
+          if (typeof prefix === "object") {
+            for (let k = 0; k < prefix.length - 1; k++) j = writeCode(newBuf, j, prefix[k], this.#defaultCharByte)
+            prefix = prefix[prefix.length - 1]
+          }
+          dbcsCode = prefix
+          if (uCode === UNASSIGNED) {
+            // Emit the prefix before the replacement, retaining any queued character.
+            writeReplacement = true
           } else {
-            // TODO: What if we have no default? (resCode == null)
-            // Then, we should write first char of the sequence as-is and try the rest recursively.
-            // Didn't do it for now because no encoding has this situation yet.
-            // Currently, just skip the sequence and write current char.
+            nextChar = uCode // Current character will be written too in the next iteration.
           }
         }
         seqObj = undefined
@@ -591,20 +627,11 @@ class DBCSEncoder<Bytes extends Uint8Array> {
   end () {
     if (this.leadSurrogate === -1 && this.seqObj === undefined) { return } // All clean. Most often case.
 
-    const newBuf = this.backend.allocBytes(10); let j = 0
+    const newBuf = this.backend.allocBytes(this.maxSeqLength * 4 + 1); let j = 0
 
-    if (this.seqObj) { // We're in the sequence.
-      const dbcsCode = this.seqObj[DEF_CHAR]
-      if (dbcsCode !== undefined) { // Write beginning of the sequence.
-        if (dbcsCode < 0x100) {
-          newBuf[j++] = dbcsCode
-        } else {
-          newBuf[j++] = dbcsCode >> 8   // high byte
-          newBuf[j++] = dbcsCode & 0xFF // low byte
-        }
-      } else {
-        // See todo above.
-      }
+    if (this.seqObj) { // We're in the sequence: write its prefix.
+      const prefix = this.seqObj[DEF_CHAR]!
+      for (const code of typeof prefix === "number" ? [prefix] : prefix) j = writeCode(newBuf, j, code, this.#defaultCharByte)
       this.seqObj = undefined
     }
 
@@ -675,12 +702,15 @@ class DBCSHandlerEncoder<Bytes extends Uint8Array> {
     const sequence = this.#sequence
     this.#node = null
     this.#sequence = []
-    if (code !== undefined) {
+    if (typeof code === "number") {
       output.writeCode(code)
       return true
     }
-    // A sequence prefix without its own mapping must not disappear silently.
-    if (!this.#invalid(sequence[0], output)) return false
+    // A prefix without its own code: write its first character alone, then read the rest again.
+    const first = this.#codec.encodeTableSeq[SEQ_START - this.#mapping(sequence[0].char)][DEF_CHAR]
+    if (typeof first === "number") {
+      output.writeCode(first)
+    } else if (!this.#invalid(sequence[0], output)) return false
     for (const token of sequence.slice(1)) {
       if (!this.#emit(token, output)) return false
     }
@@ -823,7 +853,7 @@ class DBCSDecoder {
       }
     }
     // Buffered bytes can complete a surrogate pair/sequence or need reprocessing.
-    const newBuf = this.backend.allocRawChars(buf.length + this.prevBytes.length)
+    let newBuf = this.backend.allocRawChars(buf.length + this.prevBytes.length)
     const errors: number[] | undefined = this.#defaultCharUnicode === "\uFFFD" ? undefined : []
     let nodeIdx = this.nodeIdx
     const prevBytes = this.prevBytes; const prevOffset = this.prevBytes.length
@@ -895,6 +925,12 @@ class DBCSDecoder {
         continue
       } else if (uCode <= SEQ_START) { // Output a sequence of chars.
         const seq = this.decodeTableSeq[SEQ_START - uCode]
+        // A sequence can have more characters than bytes; each remaining byte needs a slot.
+        if (j + seq.length + buf.length - 1 - i > newBuf.length) {
+          const grown = this.backend.allocRawChars(newBuf.length + seq.length)
+          grown.set(newBuf.subarray(0, j))
+          newBuf = grown
+        }
         for (let k = 0; k < seq.length - 1; k++) {
           uCode = seq[k]
           newBuf[j++] = uCode
