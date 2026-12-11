@@ -1,6 +1,8 @@
 import { expect } from "vitest"
 import utils from "./helpers/utils.js"
+import { addSequenceEncoding, sequenceEncoding } from "./helpers/sequence-table.js"
 const iconv = utils.requireIconv()
+addSequenceEncoding(iconv)
 
 describe("DBCS backends", function () {
   const cases = [
@@ -11,7 +13,7 @@ describe("DBCS backends", function () {
     ["gb18030", "😱", "95 30 83 35"],
     ["cp949", "가나다", "b0 a1 b3 aa b4 d9"],
     ["cp950", "中文abc", "a4 a4 a4 e5 61 62 63"],
-    ["big5hkscs", "Ê\u0304𠕇", "88 62 fa 40"]
+    [sequenceEncoding, "Ê\u0304𠕇", "88 62 fa 40"]
   ]
 
   for (const [encoding, text, hex] of cases) {
@@ -33,7 +35,7 @@ describe("DBCS backends", function () {
     })
   }
 
-  for (const [encoding, text, hex] of [["big5", "Ê", "88 66"], ["gb18030", "\uD800", "3f"]] as const) {
+  for (const [encoding, text, hex] of [[sequenceEncoding, "Ê", "88 66"], ["gb18030", "\uD800", "3f"]] as const) {
     it(`flushes pending ${encoding} output using the backend's byte type`, function () {
       const encoder = iconv.getEncoder(encoding)
       const first = encoder.write(text)

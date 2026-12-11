@@ -652,7 +652,9 @@ describe("Full DBCS encoding tests", { timeout: 10000 }, function () {
 
             if (strExpected === strActual) continue
 
-            if (strExpected === "3f" && iconvCannotDecodeChars[strActual] === str) { continue } // Check the iconv cannot encode this char, but we encoded correctly.
+            if (strExpected === "3f" && iconvCannotDecodeChars[strActual] === str) { continue }
+            // https://encoding.spec.whatwg.org/#index-big5-pointer: WHATWG never encodes HKSCS codes below 0xA1.
+            if (enc === "big5hkscs" && strActual === "3f" && bufExpected[0] < 0xA1) continue // Check the iconv cannot encode this char, but we encoded correctly.
 
             const str1 = iconv.decode(bufExpected, enc)
             const str12 = iconv.decode(bufActual, enc)

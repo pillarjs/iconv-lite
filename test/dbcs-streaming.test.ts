@@ -1,13 +1,15 @@
 import { expect } from "vitest"
 import utils from "./helpers/utils.js"
+import { addSequenceEncoding, sequenceEncoding } from "./helpers/sequence-table.js"
 const iconv = utils.requireIconv()
+addSequenceEncoding(iconv)
 
 describe("DBCS streaming", function () {
   const encodeCases = [
-    ["big5", "Ê中", "88 66 a4 a4"],
-    ["big5", "Ê𠕇", "88 66 fa 40"],
-    ["big5", "Ê\uD800", "88 66 3f"],
-    ["big5", "Ê\u0304", "88 62"],
+    [sequenceEncoding, "Ê中", "88 66 a4 a4"],
+    [sequenceEncoding, "Ê𠕇", "88 66 fa 40"],
+    [sequenceEncoding, "Ê\uD800", "88 66 3f"],
+    [sequenceEncoding, "Ê\u0304", "88 62"],
     ["eucjp", "\uD800日", "3f c6 fc"],
     ["gb18030", "😱", "95 30 83 35"],
     ["gbk", "a\uE7C7b", "61 3f 62"]
@@ -39,16 +41,16 @@ describe("DBCS streaming", function () {
   ]
   for (const [prefix, prefixBytes] of [["Ê", [0x88, 0x66]], ["ê", [0x88, 0xA7]]] as const) {
     for (const [suffix, suffixBytes] of invalidSequenceSuffixes) {
-      it(`keeps Big5 sequence order before ${JSON.stringify(prefix + suffix)} at every chunk boundary`, function () {
+      it(`keeps DBCS sequence order before ${JSON.stringify(prefix + suffix)} at every chunk boundary`, function () {
         const input = prefix + suffix
         for (const defaultCharByte of [undefined, 0, 0x21, 0xFF]) {
           const expected = utils.bytes([...prefixBytes, ...suffixBytes.map(byte => byte ?? defaultCharByte ?? 0x3F)])
           for (const handler of [undefined, { invalidCharHandler () {} }]) {
             const options = { ...handler, defaultCharByte }
-            expect(iconv.encode(input, "big5", options)).toStrictEqual(expected)
+            expect(iconv.encode(input, sequenceEncoding, options)).toStrictEqual(expected)
             for (let first = 0; first <= input.length; first++) {
               for (let second = first; second <= input.length; second++) {
-                const encoder = iconv.getEncoder("big5", options)
+                const encoder = iconv.getEncoder(sequenceEncoding, options)
                 const chunks = [
                   encoder.write(input.slice(0, first)), encoder.write(""),
                   encoder.write(input.slice(first, second)), encoder.write(input.slice(second))
@@ -84,8 +86,8 @@ describe("DBCS streaming", function () {
   })
 
   const chunkedEncodeCases: [string, string[], string, string][] = [
-    ["big5", ["Ê", "中", "ABC"], "88 66 a4 a4 41 42 43", "Ê中ABC"],
-    ["big5", ["ê", "中"], "88 a7 a4 a4", "ê中"],
+    [sequenceEncoding, ["Ê", "中", "ABC"], "88 66 a4 a4 41 42 43", "Ê中ABC"],
+    [sequenceEncoding, ["ê", "中"], "88 a7 a4 a4", "ê中"],
     ["gb18030", ["\uD884", "\uC240"], "3f 83 32 93 31", "?\uC240"]
   ]
 

@@ -29,16 +29,14 @@ describe("Big5 tests", function () {
     expect(iconv.decode(big5Chars, "big5")).toBe(chars)
   })
 
-  it("Big5 correctly encodes & decodes sequences", function () {
-    expect(utils.hex(iconv.encode("\u00CA\u0304", "big5"))).toBe("88 62")
-    expect(utils.hex(iconv.encode("\u00EA\u030C", "big5"))).toBe("88 a5")
-    expect(utils.hex(iconv.encode("\u00CA", "big5"))).toBe("88 66")
-    expect(utils.hex(iconv.encode("\u00CA\u00CA", "big5"))).toBe("88 66 88 66")
+  // https://encoding.spec.whatwg.org/#index-big5-pointer
+  it("Big5 does not encode HKSCS characters with a lead byte below 0xA1", function () {
+    expect(utils.hex(iconv.encode("\u00C0\u00CA\u0304\u00EA\u030C", "big5"))).toBe("3f 3f 3f 3f 3f")
+    expect(utils.hex(iconv.encode("\u00CA\uD841\uDD47", "big5"))).toBe("3f fa 40")
+    expect(iconv.decode(utils.bytes("8859"), "big5")).toBe("\u00C0")
+  })
 
-    expect(utils.hex(iconv.encode("\u00CA\uD800", "big5"))).toBe("88 66 3f")         // Unfinished surrogate.
-    expect(utils.hex(iconv.encode("\u00CA\uD841\uDD47", "big5"))).toBe("88 66 fa 40") // Finished surrogate ('𠕇').
-    expect(utils.hex(iconv.encode("\u00CA𠕇", "big5"))).toBe("88 66 fa 40")            // Finished surrogate ('𠕇').
-
+  it("Big5 decodes sequences", function () {
     expect(iconv.decode(utils.bytes("8862"), "big5")).toBe("\u00CA\u0304")
     expect(iconv.decode(utils.bytes("8866"), "big5")).toBe("\u00CA")
     expect(iconv.decode(utils.bytes("8866fa40"), "big5")).toBe("\u00CA𠕇")

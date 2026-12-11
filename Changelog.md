@@ -2,6 +2,8 @@
 
 ### ⚠️ Breaking changes
 
+- Stop encoding Big5 characters to Hong Kong Supplementary Character Set (HKSCS) codes with a lead byte below `A1`, as the Encoding Standard requires. The 3,837 characters that exist only there, such as `À` (`88 59`) and the sequence `Ê̄` (`88 62`), now encode as `?` or reach `invalidCharHandler`. Browsers and other WHATWG encoders already reject them. Decoding is unchanged, and HKSCS codes with a lead byte from `A1` up, such as `FA 40` (`𠕇`), still encode.
+
 - Stop encoding EUC-JP characters to three-byte JIS X 0212 codes, as the Encoding Standard requires: its EUC-JP encoder uses only JIS X 0208. The 5,786 characters that exist only in JIS X 0212, such as `¡` (`8F A2 C2`) and `˘` (`8F A2 AF`), now encode as `?` or reach `invalidCharHandler`. Browsers already reject them. Decoding is unchanged, and the encoder's lookup table shrinks from about 100 KB to 50 KB.
 
 ## 1.0.0-beta.4
