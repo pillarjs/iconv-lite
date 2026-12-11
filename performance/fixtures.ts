@@ -21,7 +21,7 @@ const encodingStrings: Record<string, string> = {
   gb18030: "这是中文字符测试😱𠕇abc12",
   "gb18030-bmp4": "\u0080\u0081\u0082\u0083",
   "gb18030-supplementary": "😱𠕇😀𠀀",
-  big5hkscs: "中文測試Ê\u0304𠕇abc12",
+  big5hkscs: "中文測試台𠕇abc12",
   shift_jis: "日本語の文字列テストabc12",
   eucjp: "日本語の文字列テスト漢abc12",
   "eucjp-ascii": "This is a test string 32 chars..",

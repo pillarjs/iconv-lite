@@ -1,7 +1,9 @@
 import { expect } from "vitest"
 import utils from "./helpers/utils.js"
+import { addSequenceEncoding, sequenceEncoding } from "./helpers/sequence-table.js"
 
 const iconv = utils.requireIconv()
+addSequenceEncoding(iconv)
 const spaced = (hex: string) => hex.replace(/ /g, "").replace(/..(?!$)/g, "$& ")
 
 // Each case interrupts the table-only loops with input that needs the general path, then resumes.
@@ -10,7 +12,7 @@ describe("DBCS fast loops and their fallback", function () {
     ["gbk", "中\0中", "d6d0 00 d6d0"],
     ["gbk", "中😱中", "d6d0 3f d6d0"],
     ["gb18030", "中\u0080中😱中", "d6d0 81308130 d6d0 95308335 d6d0"],
-    ["big5", "中Ê̄中𠕇中Ê中", "a4a4 8862 a4a4 fa40 a4a4 8866 a4a4"],
+    [sequenceEncoding, "中Ê̄中𠕇中Ê中", "a4a4 8862 a4a4 fa40 a4a4 8866 a4a4"],
     ["shift_jis", "あ\uD800あ😀あ", "82a0 3f 82a0 3f 82a0"],
     ["cp949", "한abc\u0080한", "c7d1 616263 3f c7d1"]
   ]

@@ -1,8 +1,10 @@
 import { expect } from "vitest"
 import Iconv from "../lib/iconv.js"
 import utils from "./helpers/utils.js"
+import { addSequenceEncoding, sequenceEncoding } from "./helpers/sequence-table.js"
 
 const iconv = utils.requireIconv()
+addSequenceEncoding(iconv)
 const ascii = String.fromCharCode(...Array.from({ length: 128 }, (_, code) => code))
 
 describe("DBCS ASCII blocks", function () {
@@ -39,15 +41,15 @@ describe("DBCS ASCII blocks", function () {
     }
   })
 
-  it("flushes pending surrogates and Big5 sequences before an ASCII block", function () {
+  it("flushes pending surrogates and DBCS sequences before an ASCII block", function () {
     const text = "A".repeat(128)
     const gbk = iconv.getEncoder("gbk", { defaultCharByte: 0x21 })
     expect(gbk.write("\uD800")).toStrictEqual(utils.bytes([]))
     expect(utils.hex(gbk.write(text))).toBe("21 " + "41 ".repeat(128).trim())
     expect(gbk.end()).toBeUndefined()
-    const big5 = iconv.getEncoder("big5")
-    expect(big5.write("Ê")).toStrictEqual(utils.bytes([]))
-    expect(utils.hex(big5.write(text))).toBe("88 66 " + "41 ".repeat(128).trim())
+    const sequence = iconv.getEncoder(sequenceEncoding)
+    expect(sequence.write("Ê")).toStrictEqual(utils.bytes([]))
+    expect(utils.hex(sequence.write(text))).toBe("88 66 " + "41 ".repeat(128).trim())
   })
 
   it("handles a pending multibyte lead before an ASCII block, including fatal mode", function () {
