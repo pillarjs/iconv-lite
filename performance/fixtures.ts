@@ -23,11 +23,10 @@ const encodingStrings: Record<string, string> = {
   "gb18030-supplementary": "😱𠕇😀𠀀",
   big5hkscs: "中文測試Ê\u0304𠕇abc12",
   shift_jis: "日本語の文字列テストabc12",
-  eucjp: "日本語の文字列テスト˘abc12",
+  eucjp: "日本語の文字列テスト漢abc12",
   "eucjp-ascii": "This is a test string 32 chars..",
   "eucjp-katakana": "ｱｲｳｴｵｶｷｸｹｺ",
   "eucjp-jis0208": "日本語の文字列テスト",
-  "eucjp-jis0212": "˘丂丄丅",
   "iso-2022-jp": "日本語の文字列テストabc12",
   "iso-2022-jp-ascii": "This is a test string 32 chars..",
   "iso-2022-jp-transitions": "a管b理¥x\r\n‾\\~\n日本",
@@ -126,22 +125,24 @@ export async function createCases () {
     }
   }
 
-  // Invalid GB18030 pointers must be rejected as complete four-byte sequences.
-  for (const [label, bytes] of [
-    ["gb18030-gap", [0x84, 0x31, 0xa5, 0x30]],
-    ["gb18030-out-of-range", [0xe3, 0x32, 0x9a, 0x36]]
+  // Decode-only input: invalid GB18030 pointers must be rejected as complete four-byte sequences,
+  // and JIS X 0212 is decoded but never encoded.
+  for (const [label, encoding, bytes, text] of [
+    ["gb18030-gap", "gb18030", [0x84, 0x31, 0xa5, 0x30], "�"],
+    ["gb18030-out-of-range", "gb18030", [0xe3, 0x32, 0x9a, 0x36], "�"],
+    ["eucjp-jis0212", "eucjp", [0x8f, 0xa2, 0xaf, 0x8f, 0xb0, 0xa1, 0x8f, 0xb0, 0xa2, 0x8f, 0xb0, 0xa3], "˘丂丄丅"]
   ] as const) {
     for (const [size, repeat] of Object.entries(sizes)) {
       const buffer = new Uint8Array(bytes.length * repeat)
       for (let i = 0; i < repeat; i++) buffer.set(bytes, i * bytes.length)
-      const expected = "�".repeat(repeat)
+      const expected = text.repeat(repeat)
       for (const { name, codec, bytes } of implementations) {
         const input = bytes.from(buffer)
-        add(`${label}/${size}/decode/${name}`, () => codec.decode(input, "gb18030"), expected)
+        add(`${label}/${size}/decode/${name}`, () => codec.decode(input, encoding), expected)
       }
       const nativeBuffer = Buffer.from(buffer)
-      add(`${label}/${size}/decode/iconv-lite (npm)`, () => npmIconv.decode(nativeBuffer, "gb18030"), expected)
-      for (const codec of competitors("gb18030")) {
+      add(`${label}/${size}/decode/iconv-lite (npm)`, () => npmIconv.decode(nativeBuffer, encoding), expected)
+      for (const codec of competitors(encoding)) {
         add(`${label}/${size}/decode/${codec.name}`,
           () => codec.decode!(buffer), expected)
       }
