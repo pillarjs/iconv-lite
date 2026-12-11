@@ -8,7 +8,7 @@ describe("DBCS streaming", function () {
     ["big5", "Ê𠕇", "88 66 fa 40"],
     ["big5", "Ê\uD800", "88 66 3f"],
     ["big5", "Ê\u0304", "88 62"],
-    ["eucjp", "\uD800\u02D8", "3f 8f a2 af"],
+    ["eucjp", "\uD800日", "3f c6 fc"],
     ["gb18030", "😱", "95 30 83 35"],
     ["gbk", "a\uE7C7b", "61 3f 62"]
   ]

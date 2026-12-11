@@ -3,26 +3,25 @@ import { getDefaultCharByte, TextEncoderWithHandler } from "../lib/encoding-hand
 import { getDefaultCharUnicode, replaceDecodeErrors, asciiPrefixLength } from "../lib/decoding.js"
 import { getJis0208, getJis0212 } from "./jis.js"
 
-type EncodeTable = Uint32Array[]
+type EncodeTable = Uint16Array[]
 let encodeTable: EncodeTable | undefined
 
 function getEncodeTable () {
   if (encodeTable) return encodeTable
-  const empty = new Uint32Array(256)
+  const empty = new Uint16Array(256)
   const table: EncodeTable = new Array(256).fill(empty)
   function set (code: number, value: number) {
     const page = code >>> 8
-    if (table[page] === empty) table[page] = new Uint32Array(256)
+    if (table[page] === empty) table[page] = new Uint16Array(256)
     table[page][code & 0xFF] = value
   }
-  // Prefer JIS X 0208 for duplicate mappings, as in the WHATWG encoder.
-  // Retain JIS X 0212 as an extension for characters absent from JIS X 0208.
-  for (const [index, prefix] of [[getJis0208(), 0], [getJis0212(), 0x8F0000]] as const) {
-    for (let pointer = 0; pointer < index.length; pointer++) {
-      const code = index[pointer]
-      if (code && !table[code >>> 8][code & 0xFF]) {
-        set(code, prefix | ((0xA1 + Math.floor(pointer / 94)) << 8) | (0xA1 + pointer % 94))
-      }
+  // The encoder uses only index jis0208, its first pointer for duplicates.
+  // https://encoding.spec.whatwg.org/#euc-jp-encoder
+  const jis0208 = getJis0208()
+  for (let pointer = 0; pointer < jis0208.length; pointer++) {
+    const code = jis0208[pointer]
+    if (code && !table[code >>> 8][code & 0xFF]) {
+      set(code, ((0xA1 + Math.floor(pointer / 94)) << 8) | (0xA1 + pointer % 94))
     }
   }
   for (let code = 0xFF61; code <= 0xFF9F; code++) set(code, 0x8EA1 + code - 0xFF61)
@@ -74,7 +73,7 @@ class EucJpEncoder<Bytes extends Uint8Array> {
         ])
       }
     }
-    const bytes = this.#backend.allocBytes((str.length + Number(this.#lead)) * 3)
+    const bytes = this.#backend.allocBytes((str.length + Number(this.#lead)) * 2)
     const table = this.#table
     const replacement = this.#replacement
     let pos = 0
@@ -100,7 +99,6 @@ class EucJpEncoder<Bytes extends Uint8Array> {
         bytes[pos++] = replacement
         continue
       }
-      if (mapped > 0xFFFF) bytes[pos++] = mapped >>> 16
       if (mapped > 0xFF) bytes[pos++] = mapped >>> 8
       bytes[pos++] = mapped
     }

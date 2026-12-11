@@ -23,16 +23,16 @@ describe("EUC-JP derived indexes", function () {
     })
   }
 
-  it("uses two-byte mappings for duplicates while retaining JIS X 0212-only characters", function () {
-    const text = "\uFF5E\u2116\u02D8"
-    const expected = utils.bytes("a1 c1 ad e2 8f a2 af")
+  // https://encoding.spec.whatwg.org/#euc-jp-encoder uses only index jis0208.
+  it("encodes JIS X 0212 characters only through their JIS X 0208 duplicates", function () {
+    const text = "\uFF5E\u2116\u02D8\u00A1"
+    const expected = utils.bytes("a1 c1 ad e2 3f 3f")
     expect(iconv.encode(text, "eucjp")).toStrictEqual(expected)
-    expect(iconv.decode(expected, "eucjp")).toBe(text)
-    // Old three-byte spellings remain valid when decoding.
-    expect(iconv.decode(utils.bytes("8f a2 b7 8f a2 f1"), "eucjp")).toBe("\uFF5E\u2116")
+    // JIS X 0212 sequences remain valid when decoding.
+    expect(iconv.decode(utils.bytes("8f a2 b7 8f a2 f1 8f a2 af 8f a2 c2"), "eucjp")).toBe(text)
     const encoder = iconv.getEncoder("eucjp")
     expect(encoder.write(text.slice(0, 1))).toStrictEqual(utils.bytes("a1 c1"))
-    expect(encoder.write(text.slice(1))).toStrictEqual(utils.bytes("ad e2 8f a2 af"))
+    expect(encoder.write(text.slice(1))).toStrictEqual(utils.bytes("ad e2 3f 3f"))
     expect(encoder.end()).toBeUndefined()
   })
 
@@ -65,15 +65,13 @@ describe("EUC-JP derived indexes", function () {
     expect(checked.size).toBe(281)
   })
 
-  it("prefers JIS X 0208 with JIS X 0212 fallback for every BMP character", function () {
+  it("encodes every BMP character with the first index jis0208 pointer", function () {
     const expected = new Map<number, number[]>()
     for (let code = 0; code < 128; code++) expected.set(code, [code])
     for (let code = 0xFF61; code <= 0xFF9F; code++) expected.set(code, [0x8E, 0xA1 + code - 0xFF61])
-    for (const [index, prefix] of [[indexes.jis0208, []], [indexes.jis0212, [0x8F]]] as const) {
-      for (let pointer = 0; pointer < 94 * 94; pointer++) {
-        const code = index[pointer]
-        if (code != null && !expected.has(code)) expected.set(code, [...prefix, 0xA1 + Math.floor(pointer / 94), 0xA1 + pointer % 94])
-      }
+    for (let pointer = 0; pointer < 94 * 94; pointer++) {
+      const code = indexes.jis0208[pointer]
+      if (code != null && !expected.has(code)) expected.set(code, [0xA1 + Math.floor(pointer / 94), 0xA1 + pointer % 94])
     }
     expected.set(0xA5, [0x5C])
     expected.set(0x203E, [0x7E])
@@ -127,7 +125,7 @@ describe("EUC-JP derived indexes", function () {
       ["\uD800\uD801\uDC00", "!!"],
       ["\uDC00\uD800あ\uDFFF", "!!あ!"],
       ["\uD800\uDC00\uD800", "!!"],
-      ["\uD800˘\uDC00", "!˘!"],
+      ["\uD800日\uDC00", "!日!"],
       ["\uD800\uDC00日本", "!日本"]
     ]) {
       for (const invalidCharHandler of [undefined, () => undefined]) {

@@ -364,13 +364,14 @@ It is not recommended for large or bulk text, where the native `utf8`/`utf16` en
 
 ## EUC-JP
 
-EUC-JP supports ASCII, halfwidth katakana, JIS X 0208 and JIS X 0212. It reuses Shift_JIS's
-compressed mapping data for JIS X 0208 and ships only the supplementary JIS X 0212 plane separately
-in VLQ format. The expanded indexes are cached lazily; ISO-2022-JP shares JIS X 0208.
-The encoder allocates lookup blocks only for Unicode pages containing representable characters.
-Dedicated conversion loops preserve incremental state, fatal decoding, custom replacements and
-encoding handlers. Existing encoding preferences, including three-byte JIS X 0212 forms for
-duplicate mappings, are preserved.
+EUC-JP follows the [WHATWG Encoding Standard](https://encoding.spec.whatwg.org/#euc-jp).
+Decoding supports ASCII, halfwidth katakana, JIS X 0208 and JIS X 0212. Encoding uses only
+JIS X 0208, so characters found only in JIS X 0212 encode as `?` or reach `invalidCharHandler`.
+It reuses Shift_JIS's compressed mapping data for JIS X 0208 and ships only the supplementary
+JIS X 0212 plane separately in VLQ format. The expanded indexes are cached lazily; ISO-2022-JP
+shares JIS X 0208. The encoder allocates lookup blocks only for Unicode pages containing
+representable characters. Dedicated conversion loops preserve incremental state, fatal decoding,
+custom replacements and encoding handlers.
 
 ## ISO-2022-JP
 
