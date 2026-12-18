@@ -10,6 +10,8 @@
 
 - Speed up UTF-7 and UTF-7-IMAP for short text, their main use. On Node.js, 6–12 characters encode about 4–14x faster, because output uses pooled buffers and UTF-7-IMAP no longer joins two results. Input shorter than 64 bytes decodes about 1.2–1.6x faster on both backends. Output buffers also reserve less memory: at most 3 bytes per character in UTF-7 and 4 in UTF-7-IMAP, instead of 5.
 
+- Speed up UTF-32. Long text without emoji decodes about 1.6–2.2x faster on both backends and encodes about 1.8–3.6x faster on Node.js, through native copies and UTF-16 conversion. Six characters encode about 1.4–1.5x faster on Node.js and 11–16x faster on the Web backend, where short output no longer allocates its own `ArrayBuffer`. They also decode about 4x faster with the `utf-32` label, which no longer copies complete input to detect its byte order.
+
 ### 🐞 Bug fixes
 
 - Fix Base64 input with line breaks or other ignored characters, such as MIME bodies wrapped at 76 characters. `encode(text, "base64")` could drop the last bytes, and encoder streams could also corrupt every byte after a chunk boundary, because ignored characters counted towards each group of four. The output now matches `Buffer.from(text, "base64")` for complete input, and no longer depends on where line breaks fall between chunks.
@@ -19,6 +21,8 @@
 - Keep the text before a dangling Base64 character when decoding UTF-7 and UTF-7-IMAP. A run such as `+AGEAYgBjA-`, with one character too many, decoded to a single `�` and lost the whole run; it now decodes to `abc�`, however the input is split into chunks.
 
 - Replace a shift character (`+` in UTF-7, `&` in UTF-7-IMAP) at the end of the input with `�`, as the decoder already did before any other invalid character. `abc+` decoded to `abc` with no sign of the error.
+
+- Keep UTF-32 decoders usable after a `fatal` error. When an invalid code point was split between two chunks, every later `write()` threw, even for valid input. When the rejected chunk ended in the middle of a code point, those bytes were lost and everything after them decoded wrongly. Now only the failing `write()` is rejected, as with single-byte encodings.
 
 ## 1.0.0-beta.4
 

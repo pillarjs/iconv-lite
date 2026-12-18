@@ -273,6 +273,34 @@ describe("UTF-32 general codec", function () {
 })
 
 describe("UTF-32 fatal error types", function () {
+  it("keeps decoding after a fatal error, at every chunk boundary", function () {
+    // Only writes that complete the invalid code point throw; later code points stay aligned.
+    const bytes = utils.bytes("41 00 00 00 00 00 11 11 42 00 00 00 43 00 00 00 44 00 00 00 45 00 00 00 46 00 00 00 47 00 00 00 48 00 00 00")
+    for (const encoding of ["utf-32le", "utf-32be", "utf-32"]) {
+      const input = encoding === "utf-32be" ? Uint8Array.from(bytes, (_, i) => bytes[i ^ 3]) : bytes
+      for (let first = 0; first <= 12; first++) {
+        for (let second = Math.max(first, 8); second <= 16; second++) {
+          const decoder = iconv.getDecoder(encoding, { fatal: true })
+          let failures = 0
+          const write = (chunk: Uint8Array) => {
+            try { return decoder.write(chunk) } catch (error) {
+              expect(error).toBeInstanceOf(TypeError)
+              failures++
+              return ""
+            }
+          }
+          write(input.subarray(0, first))
+          write(input.subarray(first, second))
+          write(input.subarray(second, 32))
+          const message = `${encoding} split at ${first} and ${second}`
+          expect(failures, message).toBe(1)
+          expect(write(input.subarray(32)), message).toBe("H")
+          expect(decoder.end(), message).toBe(undefined)
+        }
+      }
+    }
+  })
+
   for (const [encoding, byteOrder] of [
     ["utf32le", "utf32le"], ["utf32be", "utf32be"],
     ["utf32", "utf32le"], ["utf32", "utf32be"]
@@ -382,5 +410,80 @@ describe("UTF-32 with large chunks and custom backends", function () {
     })
     const instance = new Iconv(backend)
     expect(hex(instance.encode("a😀", "utf32be"), true)).toBe("00 00 00 61 00 01 f6 00")
+    const long = "a😀".repeat(50)
+    expect(hex(instance.encode(long, "utf32be"), true)).toBe(hex(iconv.encode(long, "utf32be")))
   })
+})
+
+describe("UTF-32 short and long paths", function () {
+  // Reference written one code point at a time, independent from the codec.
+  function reference (text: string, isLE: boolean) {
+    const codepoints = [...text].map(char => {
+      const codepoint = char.codePointAt(0)!
+      return codepoint >= 0xD800 && codepoint <= 0xDFFF ? 0xFFFD : codepoint
+    })
+    const bytes = new Uint8Array(codepoints.length * 4)
+    const view = new DataView(bytes.buffer)
+    codepoints.forEach((codepoint, i) => view.setUint32(i * 4, codepoint, isLE))
+    return bytes
+  }
+
+  const sample = "a\u00E9\u4E2D\uD83D\uDE00\uD800b\uDC00\uFFFD"
+  for (const encoding of ["utf-32le", "utf-32be"]) {
+    const isLE = encoding === "utf-32le"
+
+    it(`${encoding} encodes and decodes text of every length around the limit`, function () {
+      for (let length = 0; length <= 150; length++) {
+        const text = sample.repeat(20).slice(0, length)
+        const bytes = reference(text, isLE)
+        expect(hex(iconv.encode(text, encoding))).toBe(hex(bytes, true))
+        for (let offset = 0; offset < 4; offset++) {
+          const backing = new Uint8Array(bytes.length + offset)
+          backing.set(bytes, offset)
+          expect(iconv.decode(backing.subarray(offset), encoding)).toBe(text.toWellFormed())
+        }
+      }
+    })
+
+    it(`${encoding} keeps a surrogate pair split between writes`, function () {
+      for (const padding of ["", "x".repeat(100)]) {
+        const text = padding + "\uD83D\uDE00" + padding
+        const encoder = iconv.getEncoder(encoding)
+        const parts = [text.slice(0, padding.length + 1), "", text.slice(padding.length + 1)].map(part => encoder.write(part))
+        expect(hex(utils.concatBufs(parts))).toBe(hex(reference(text, isLE), true))
+        expect(encoder.end()).toBeUndefined()
+      }
+    })
+
+    it(`${encoding} replaces invalid code points in long input`, function () {
+      const bytes = reference("a".repeat(100), isLE)
+      const view = new DataView(bytes.buffer)
+      view.setUint32(40, 0xD800, isLE)
+      view.setUint32(80, 0xFFFFFFFF, isLE)
+      expect(iconv.decode(bytes, encoding)).toBe("a".repeat(10) + "\uFFFD" + "a".repeat(9) + "\uFFFD" + "a".repeat(79))
+      expect(() => iconv.decode(bytes, encoding, { fatal: true })).toThrow("Invalid UTF-32 code unit: 0xd800")
+    })
+
+    it(`${encoding} handles the first surrogate or invalid code point at every position`, function () {
+      for (const special of ["\u{1F600}", "\uD800", "\uDC00", "\uE000", "\uFFFF"]) {
+        for (let position = 0; position <= 100; position += 5) {
+          const text = "\u4E2D".repeat(position) + special + "\u6587".repeat(100 - position)
+          const bytes = reference(text, isLE)
+          expect(hex(iconv.encode(text, encoding))).toBe(hex(bytes, true))
+          expect(iconv.decode(bytes, encoding)).toBe(text.toWellFormed())
+        }
+      }
+    })
+
+    it(`utf-32 detects ${encoding} the same for complete and streamed input`, function () {
+      for (const text of ["", "ab", "Hello, \u4E16\u754C", "ab\uD83D\uDE00 ".repeat(50)]) {
+        const bytes = reference("\uFEFF" + text, isLE)
+        expect(iconv.decode(bytes, "utf-32")).toBe(text)
+        const decoder = iconv.getDecoder("utf-32")
+        let streamed = ""
+        for (const byte of bytes) streamed += decoder.write(Uint8Array.of(byte))
+        expect(streamed + (decoder.end() ?? "")).toBe(text)
+      }
+    })
+  }
 })
