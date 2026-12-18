@@ -195,8 +195,8 @@ export default {
   cp950: {
     type: "_dbcs",
     table: cp950,
-    // Duplicates of 0xA451 and 0xA4CA: https://www.unicode.org/Public/MAPPINGS/VENDORS/MICSFT/WindowsBestFit/bestfit950.txt
-    encodeSkipVals: [0xa2cc, 0xa2ce]
+    // Same choice as Big5 below: https://www.unicode.org/Public/MAPPINGS/VENDORS/MICSFT/WindowsBestFit/bestfit950.txt
+    encodeSkipVals: [0xa2a4, 0xa2a5, 0xa2a7, 0xa2a6, 0xa2cc, 0xa2ce]
   },
 
   // Big5 has many variations and is an extension of cp950. We use Encoding Standard's as a consensus.

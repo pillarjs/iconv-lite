@@ -6,7 +6,7 @@
 
 - Stop encoding EUC-JP characters to three-byte JIS X 0212 codes, as the Encoding Standard requires: its EUC-JP encoder uses only JIS X 0208. The 5,786 characters that exist only in JIS X 0212, such as `¡` (`8F A2 C2`) and `˘` (`8F A2 AF`), now encode as `?` or reach `invalidCharHandler`. Browsers already reject them. Decoding is unchanged, and the encoder's lookup table shrinks from about 100 KB to 50 KB.
 
-- Encode `十` and `卅` in CP950 to their main codes, `A4 51` and `A4 CA`, as Windows and Big5 encoders do. They encoded to the duplicates `A2 CC` and `A2 CE`. Decoding is unchanged and still accepts both.
+- Encode `═`, `╞`, `╪`, `╡`, `十` and `卅` in CP950 to the codes that Windows and the Encoding Standard's Big5 encoder use: `F9 F9`, `F9 E9`, `F9 EA`, `F9 EB`, `A4 51` and `A4 CA`. They encoded to the duplicates `A2 A4`–`A2 A7`, `A2 CC` and `A2 CE`. Decoding is unchanged and still accepts both.
 
 - Encode `(`, `)`, `,`, `-` and `.` in ARMSCII-8 as ASCII bytes, as glibc does. They encoded to the duplicates `A5`, `A4`, `AB`, `AC` and `A9`, as in GNU libiconv, so plain ASCII text did not stay ASCII. Decoding is unchanged. Custom single-byte tables follow the same rule: a byte that decodes to itself wins over its duplicates.
 
