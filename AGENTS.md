@@ -108,6 +108,8 @@ ESLint with neostandard: double quotes, no semicolons, no trailing commas. Run `
 
 For every encoding the [Encoding Standard](https://encoding.spec.whatwg.org/) defines, its labels, mappings and error handling decide the output. **WPT conformance must not regress**: run `npm run build && npm run test:wpt` after touching a codec, a label or `encodings/whatwg-aliases.ts`. A deliberate divergence is a breaking change (`fix!:`) and gets a changelog entry saying why.
 
+**When references disagree on a mapping, the spec wins** over other implementations (glibc, GNU libiconv, Python). For an encoding the standard doesn't define, follow the vendor's own table, such as Microsoft's [best-fit files](https://www.unicode.org/Public/MAPPINGS/VENDORS/MICSFT/WindowsBestFit/) for Windows code pages. If neither settles it, say so in the PR.
+
 ### Both backends behave the same
 
 > [!REQUIRED]
