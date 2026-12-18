@@ -9,6 +9,7 @@ on:
       - master
     paths:
       - 'lib/**'
+      - 'backends/**'
       - 'encodings/**'
       - 'test/wpt/**'
       - '.github/workflows/wpt-conformance.yml'
@@ -28,7 +29,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [22, 24] # from v22 to the latest LTS
+        node: [22, 26] # the oldest supported version and the latest LTS
         backend: [node, web]
     steps:
       - uses: actions/checkout@v7
