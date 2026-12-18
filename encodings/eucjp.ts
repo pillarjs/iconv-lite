@@ -1,6 +1,6 @@
 import type { Backend, WebIconv, EncodeOptions, DecodeOptions } from "../lib/iconv.js"
 import { getDefaultCharByte, TextEncoderWithHandler } from "../lib/encoding-handler.js"
-import { getDefaultCharUnicode, replaceDecodeErrors, asciiPrefixLength } from "../lib/decoding.js"
+import { getDefaultCharUnicode, replaceDecodeErrors, asciiPrefixLength, getUnits, NATIVE_ASCII_MIN_BYTES } from "../lib/decoding.js"
 import { getJis0208, getJis0212 } from "./jis.js"
 
 type EncodeTable = Uint16Array[]
@@ -137,15 +137,15 @@ class EucJpDecoder {
       input = merged
     }
     if (!input.length) return ""
-    if (!this.#lead && input.length >= 64) {
+    if (!this.#lead && input.length >= NATIVE_ASCII_MIN_BYTES) {
       if ((input[0] | input[input.length - 1]) < 0x80 && this.#backend.isAscii?.(input)) {
-        return this.#backend.decodeBytes(input, "binary")
+        return this.#backend.decodeBytes(input, "ascii")
       }
       const prefix = asciiPrefixLength(input)
-      if (prefix === input.length) return this.#backend.decodeBytes(input, "binary")
-      if (prefix >= 64) return this.#backend.decodeBytes(input.subarray(0, prefix), "binary") + this.write(input.subarray(prefix))
+      if (prefix === input.length) return this.#backend.decodeBytes(input, "ascii")
+      if (prefix >= 64) return this.#backend.decodeBytes(input.subarray(0, prefix), "ascii") + this.write(input.subarray(prefix))
     }
-    const chars = this.#backend.allocRawChars(input.length + Number(this.#lead !== 0))
+    const chars = getUnits(this.#backend, input.length + Number(this.#lead !== 0))
     const errors = this.#replacement === "\uFFFD" ? undefined : [] as number[]
     let pos = 0
     let lead = this.#lead

@@ -95,6 +95,20 @@ describe("SBCS ASCII decoding", function () {
     })
   }
 
+  it("finds a non-ASCII byte at every position, alignment and length of long input", function () {
+    for (const length of [255, 256, 257, 300]) {
+      for (let offset = 0; offset < 4; offset++) {
+        const bytes = new Uint8Array(length + offset).subarray(offset).fill(0x41)
+        expect(iconv.decode(bytes, "windows-1251")).toBe("A".repeat(length))
+        for (let i = 0; i < length; i++) {
+          bytes[i] = 0xC6
+          expect(iconv.decode(bytes, "windows-1251")).toBe("A".repeat(i) + "Ж" + "A".repeat(length - i - 1))
+          bytes[i] = 0x41
+        }
+      }
+    }
+  })
+
   it("uses the table for ASCII bytes that a codec remaps", function () {
     expect(iconv.decode(utils.bytes("41 ".repeat(64) + "5c 41"), "iso646jp")).toBe("A".repeat(64) + "\u00A5A")
   })

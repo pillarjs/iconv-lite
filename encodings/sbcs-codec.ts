@@ -1,6 +1,6 @@
 import type { Backend, WebIconv, EncodeOptions, DecodeOptions } from "../lib/iconv.js"
 import { EncodingHandler, EncodingBuffer, getDefaultCharByte, DEFAULT_CHAR_BYTE } from "../lib/encoding-handler.js"
-import { getDefaultCharUnicode, asciiPrefixLength } from "../lib/decoding.js"
+import { getDefaultCharUnicode, asciiPrefixLength, getUnits, NATIVE_ASCII_MIN_BYTES } from "../lib/decoding.js"
 
 interface SBCSOptions { encodingName: string, type?: string, chars: string }
 
@@ -235,21 +235,21 @@ class SBCSDecoder {
   write (buf: Uint8Array) {
     // Long ASCII runs decode natively: ASCII bytes are never invalid or replaced.
     // Checking the first run first keeps mixed text from paying for a full scan.
-    if (buf.length >= ASCII_RUN_LENGTH && this.#asciiCompatible && !Array.isArray(buf) &&
-        asciiPrefixLength(buf, ASCII_RUN_LENGTH) === ASCII_RUN_LENGTH) {
+    const firstRun = Math.min(buf.length, ASCII_RUN_LENGTH)
+    if (firstRun >= NATIVE_ASCII_MIN_BYTES && this.#asciiCompatible && !Array.isArray(buf) && asciiPrefixLength(buf, firstRun) === firstRun) {
       if (buf[buf.length - 1] < 0x80 && this.backend.isAscii?.(buf)) {
-        return this.backend.decodeBytes(buf, "binary")
+        return this.backend.decodeBytes(buf, "ascii")
       }
       const asciiLength = asciiPrefixLength(buf)
-      if (asciiLength === buf.length) return this.backend.decodeBytes(buf, "binary")
-      return this.backend.decodeBytes(buf.subarray(0, asciiLength), "binary") + this.#decodeBytes(buf.subarray(asciiLength))
+      if (asciiLength === buf.length) return this.backend.decodeBytes(buf, "ascii")
+      return this.backend.decodeBytes(buf.subarray(0, asciiLength), "ascii") + this.#decodeBytes(buf.subarray(asciiLength))
     }
     return this.#decodeBytes(buf)
   }
 
   #decodeBytes (buf: Uint8Array) {
     const decodeBuf = this.decodeBuf
-    const chars = this.backend.allocRawChars(buf.length)
+    const chars = getUnits(this.backend, buf.length)
 
     if (this.fatal) {
       for (let i = 0; i < buf.length; i++) {
@@ -262,7 +262,7 @@ class SBCSDecoder {
         chars[i] = decodeBuf[buf[i]]
       }
     }
-    const result = this.backend.rawCharsToResult(chars, chars.length)
+    const result = this.backend.rawCharsToResult(chars, buf.length)
     // Keep U+FFFD markers in the table; insert replacement text literally.
     return this.fatal || this.#defaultCharUnicode === "\uFFFD"
       ? result

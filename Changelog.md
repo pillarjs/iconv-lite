@@ -14,6 +14,10 @@
 
 - Speed up UTF-7 and UTF-7-IMAP for short text, their main use. On Node.js, 6–12 characters encode about 4–14x faster, because output uses pooled buffers and UTF-7-IMAP no longer joins two results. Input shorter than 64 bytes decodes about 1.2–1.6x faster on both backends. Output buffers also reserve less memory: at most 3 bytes per character in UTF-7 and 4 in UTF-7-IMAP, instead of 5.
 
+- Decode short text much faster on both backends. With single-byte, double-byte and EUC-JP codecs, text of 33–63 characters decodes about 4–11x faster. Double-byte and Japanese text gains from about 17 characters. These decoders, and ISO-2022-JP at about 2–3x, now share one buffer instead of allocating an `ArrayBuffer` per call.
+
+- Decode longer ASCII text about 5–8x faster on the Web backend with single-byte, double-byte and EUC-JP codecs. The check for non-ASCII bytes now reads four at a time, and checked text goes through the native UTF-8 decoder.
+
 - Speed up UTF-32. Long text without emoji decodes about 1.6–2.2x faster on both backends and encodes about 1.8–3.6x faster on Node.js, through native copies and UTF-16 conversion. Six characters encode about 1.4–1.5x faster on Node.js and 11–16x faster on the Web backend, where short output no longer allocates its own `ArrayBuffer`. They also decode about 4x faster with the `utf-32` label, which no longer copies complete input to detect its byte order.
 
 ### 🐞 Bug fixes

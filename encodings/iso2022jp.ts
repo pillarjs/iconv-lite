@@ -1,7 +1,7 @@
 import type { Backend, WebIconv, EncodeOptions, DecodeOptions } from "../lib/iconv.js"
 import { getJis0208 } from "./jis.js"
 import { getDefaultCharByte, TextEncoderWithHandler } from "../lib/encoding-handler.js"
-import { getDefaultCharUnicode, replaceDecodeErrors } from "../lib/decoding.js"
+import { getDefaultCharUnicode, replaceDecodeErrors, getUnits } from "../lib/decoding.js"
 
 /**
  * ISO-2022-JP codec following the WHATWG Encoding Standard.
@@ -347,7 +347,7 @@ class Iso2022JpDecoder {
     this.#errors = this.#replacement === "\uFFFD" ? undefined : []
     // Each byte yields at most one code unit, plus up to two for an escape sequence that turns out
     // to be invalid (U+FFFD and its re-read lead byte).
-    const out = new Uint16Array(buf.length + 2)
+    const out = getUnits(this.backend, buf.length + 2)
     let pos = 0
     for (let index = 0; index < buf.length; index++) {
       pos = this._decodeByte(buf[index], out, pos)

@@ -89,7 +89,8 @@ export interface Backend<Bytes extends Uint8Array = Uint8Array> {
   allocRawChars(numChars: number): Uint16Array;
   rawCharsToResult(rawChars: Uint16Array, finalLen: number): string;
   encodeString(str: string, encoding: "utf8" | "binary" | "hex" | "base64"): Bytes;
-  decodeBytes(bytes: Uint8Array, encoding: "binary" | "hex" | "base64"): string;
+  /** `"ascii"` is only for bytes already known to be below 0x80, so a backend may treat it like `"binary"`. */
+  decodeBytes(bytes: Uint8Array, encoding: "ascii" | "binary" | "hex" | "base64"): string;
   /** Optional native check for bytes entirely within the ASCII range. */
   isAscii?(bytes: Uint8Array): boolean;
   copyBytes(bytes: Uint8Array): Uint8Array;
