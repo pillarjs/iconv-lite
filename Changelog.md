@@ -6,11 +6,19 @@
 
 - Stop encoding EUC-JP characters to three-byte JIS X 0212 codes, as the Encoding Standard requires: its EUC-JP encoder uses only JIS X 0208. The 5,786 characters that exist only in JIS X 0212, such as `¡` (`8F A2 C2`) and `˘` (`8F A2 AF`), now encode as `?` or reach `invalidCharHandler`. Browsers already reject them. Decoding is unchanged, and the encoder's lookup table shrinks from about 100 KB to 50 KB.
 
+### 🚀 Improvements
+
+- Speed up UTF-7 and UTF-7-IMAP for short text, their main use. On Node.js, 6–12 characters encode about 4–14x faster, because output uses pooled buffers and UTF-7-IMAP no longer joins two results. Input shorter than 64 bytes decodes about 1.2–1.6x faster on both backends. Output buffers also reserve less memory: at most 3 bytes per character in UTF-7 and 4 in UTF-7-IMAP, instead of 5.
+
 ### 🐞 Bug fixes
 
 - Fix Base64 input with line breaks or other ignored characters, such as MIME bodies wrapped at 76 characters. `encode(text, "base64")` could drop the last bytes, and encoder streams could also corrupt every byte after a chunk boundary, because ignored characters counted towards each group of four. The output now matches `Buffer.from(text, "base64")` for complete input, and no longer depends on where line breaks fall between chunks.
 
 - Treat characters above U+00FF in hex and Base64 input as invalid on the Web backend, as recent Node.js releases such as 22.24 and 26.15 do. Their low byte was read instead, so `Ł` (U+0141) counted as `A`. Hex parsing now stops at such a character and Base64 parsing skips it. The Node backend follows the `Buffer` of the Node.js version in use.
+
+- Keep the text before a dangling Base64 character when decoding UTF-7 and UTF-7-IMAP. A run such as `+AGEAYgBjA-`, with one character too many, decoded to a single `�` and lost the whole run; it now decodes to `abc�`, however the input is split into chunks.
+
+- Replace a shift character (`+` in UTF-7, `&` in UTF-7-IMAP) at the end of the input with `�`, as the decoder already did before any other invalid character. `abc+` decoded to `abc` with no sign of the error.
 
 ## 1.0.0-beta.4
 

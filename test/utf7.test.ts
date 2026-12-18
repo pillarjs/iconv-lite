@@ -123,13 +123,49 @@ describe("UTF-7 codec", function () {
     expect(iconv.decode(utils.bytes([0x41, 0x80, 0x42]), "utf-7")).toBe("A\uFFFDB")
     // A non-ASCII byte ends the Base64 run (it's not Base64), then is re-read as ill-formed direct.
     expect(iconv.decode(utils.bytes([0x2b, 0x41, 0x4f, 0x51, 0x80]), "utf-7")).toBe("\u00E4\uFFFD")
-    // A medium invalid Base64 run (length % 4 === 1, past the inline threshold) -> U+FFFD.
-    expect(iconv.decode(buf("+" + "A".repeat(109) + "-"), "utf-7")).toBe("\uFFFD")
-    // A long invalid Base64 run (length % 4 === 1) -> U+FFFD (the bulk decode rejects it too).
-    expect(iconv.decode(buf("+" + "A".repeat(345) + "-"), "utf-7")).toBe("\uFFFD")
+    // A dangling Base64 char (length % 4 === 1) keeps the whole code units before it, in short, medium and long runs.
+    expect(iconv.decode(buf("+AGEAYgBjA-"), "utf-7")).toBe("abc\uFFFD")
+    expect(iconv.decode(buf("+" + "A".repeat(109) + "-"), "utf-7")).toBe("\u0000".repeat(40) + "\uFFFD")
+    expect(iconv.decode(buf("+" + "A".repeat(345) + "-"), "utf-7")).toBe("\u0000".repeat(129) + "\uFFFD")
     // A long well-formed-length run with non-zero trailing bits: the bulk path still yields the whole
     // code units, and the run-level check appends U+FFFD (no silent truncation on the fast path).
     expect(iconv.decode(buf("+" + "A".repeat(348) + "-"), "utf-7")).toBe("\u0000".repeat(130) + "\uFFFD")
+  })
+
+  it("fits the densest output and encodes UTF-7-IMAP the same in one call or in chunks", function () {
+    // Single shifted characters between direct ones give the most bytes per character.
+    expect(enc("é" + "aé".repeat(100), "utf-7")).toBe("+AOk-" + "a+AOk-".repeat(100))
+    expect(enc("é" + "&é".repeat(100), "utf-7-imap")).toBe("&AOk-" + "&-&AOk-".repeat(100))
+    for (const text of ["é", "aéñ", "中文é&~", "é\uD83D\uDE00"]) {
+      for (let split = 0; split <= text.length; split++) {
+        const encoder = iconv.getEncoder("utf-7-imap")
+        const result = utils.concatBufs([encoder.write(text.slice(0, split)), encoder.write(text.slice(split)), encoder.end() ?? utils.bytes("")])
+        expect(utils.hex(result), `split at ${split}`).toBe(utils.hex(iconv.encode(text, "utf-7-imap")))
+        expect(encoder.end()).toBe(undefined)
+      }
+    }
+  })
+
+  it("replaces ill-formed runs the same way at every chunk boundary", function () {
+    const long = "AGEAYgBj".repeat(50)
+    for (const [encoding, shift] of [["utf-7", "+"], ["utf-7-imap", "&"]] as const) {
+      for (const [run, expected] of [
+        ["AGEAYgBjA-.", "abc\uFFFD."],
+        ["AGEAYgBjA", "abc\uFFFD"],
+        [long + "A-.", "abc".repeat(50) + "\uFFFD."],
+        // A shift-in at the end of input is followed by neither Base64 nor "-".
+        ["", "\uFFFD"]
+      ] as const) {
+        const input = buf("x" + shift + run)
+        expect(iconv.decode(input, encoding)).toBe("x" + expected)
+        for (let split = 0; split <= input.length; split++) {
+          const decoder = iconv.getDecoder(encoding)
+          const result = decoder.write(input.subarray(0, split)) + decoder.write(input.subarray(split)) + (decoder.end() ?? "")
+          expect(result, `${encoding} split at ${split}`).toBe("x" + expected)
+          expect(decoder.end()).toBe(undefined)
+        }
+      }
+    }
   })
 
   it("handles edge cases", function () {
