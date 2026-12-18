@@ -41,14 +41,18 @@ describe("Web backend byte-method fallbacks", function () {
 
       // Exercise the size boundaries and forgiving parsing with native methods
       // both present and absent, using Node's Buffer as an independent reference.
+      // Node.js 22.24 and 26.15 reject characters above U+00FF; some older releases read their low byte.
+      const wide = Buffer.from("\u0130a", "hex").length === 0 ? ["\u0141a", "\u0141AAAA"] : []
       for (const length of [0, 127, 128, 129, 1023, 1024, 1025]) {
         for (const encoding of ["hex", "base64"] as const) {
-          for (const suffix of ["", "==", "a", "!a", "_-/+", "\u0141a", "\na", "=AAAA"]) {
+          for (const suffix of ["", "==", "a", "!a", "_-/+", "\na", "=AAAA", ...wide]) {
             const text = "A".repeat(length) + suffix
             assert.deepStrictEqual(Array.from(backend.encodeString(text, encoding)), Array.from(Buffer.from(text, encoding)))
           }
         }
       }
+      assert.deepStrictEqual(Array.from(backend.encodeString("80\u0130a", "hex")), [0x80])
+      assert.deepStrictEqual(Array.from(backend.encodeString("gP\u01418=", "base64")), [0x80, 0xff])
     })
   }
 })

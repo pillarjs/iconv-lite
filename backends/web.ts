@@ -132,9 +132,8 @@ function hexToBytes (str: string) {
   const bytes = new Uint8Array(Math.floor(str.length / 2))
   let length = 0
   for (let i = 0; i + 1 < str.length; i += 2) {
-    // Preserve Buffer's low-byte interpretation of non-ASCII code units.
-    const high = hexValue(str.charCodeAt(i) & 0xff)
-    const low = hexValue(str.charCodeAt(i + 1) & 0xff)
+    const high = hexValue(str.charCodeAt(i))
+    const low = hexValue(str.charCodeAt(i + 1))
     if (high < 0 || low < 0) break
     bytes[length++] = (high << 4) | low
   }
@@ -154,9 +153,9 @@ function base64ToBytes (str: string) {
   let bits = 0
   let length = 0
   for (let i = 0; i < str.length; i++) {
-    const code = str.charCodeAt(i) & 0xff
+    const code = str.charCodeAt(i)
     if (code === 0x3d) break
-    const value = BASE64_VALUES[code]
+    const value = code > 0xff ? -1 : BASE64_VALUES[code]
     if (value < 0) continue
     acc = (acc << 6) | value
     bits += 6

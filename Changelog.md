@@ -10,6 +10,8 @@
 
 - Fix Base64 input with line breaks or other ignored characters, such as MIME bodies wrapped at 76 characters. `encode(text, "base64")` could drop the last bytes, and encoder streams could also corrupt every byte after a chunk boundary, because ignored characters counted towards each group of four. The output now matches `Buffer.from(text, "base64")` for complete input, and no longer depends on where line breaks fall between chunks.
 
+- Treat characters above U+00FF in hex and Base64 input as invalid on the Web backend, as recent Node.js releases such as 22.24 and 26.15 do. Their low byte was read instead, so `Ł` (U+0141) counted as `A`. Hex parsing now stops at such a character and Base64 parsing skips it. The Node backend follows the `Buffer` of the Node.js version in use.
+
 ## 1.0.0-beta.4
 
 ### 🚀 Improvements
