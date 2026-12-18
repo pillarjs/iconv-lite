@@ -14,8 +14,6 @@ function createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undef
 }
 
 const REPLACEMENT = 0xFFFD
-// U+FFFD as stored for big-endian output through a little-endian Uint32Array.
-const REPLACEMENT_SWAPPED = 0xFDFF0000
 const UTF32LE_BOM = [0xFF, 0xFE, 0x00, 0x00] as const
 const UTF32BE_BOM = [0x00, 0x00, 0xFE, 0xFF] as const
 
@@ -23,6 +21,9 @@ const UTF32BE_BOM = [0x00, 0x00, 0xFE, 0xFF] as const
 // to allocate than a short input to decode. write() is synchronous and copies the units into a string.
 const SHARED_UNITS = 8192
 let sharedUnits: Uint16Array | undefined
+
+// Below this many bytes, single byte accesses cost less than creating a DataView.
+const DATA_VIEW_MIN_BYTES = 256
 
 class Utf32LECodec {
   createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>) { return createEncoder(options, iconv, true) }
@@ -49,43 +50,47 @@ class Utf32Encoder<Bytes extends Uint8Array> {
   }
 
   write (str: string) {
-    const length = str.length
-    // One code point per unit, plus a surrogate held from the previous write.
-    // A pooled Buffer may not be 4-byte aligned, which Uint32Array requires.
-    let out = this.backend.allocBytes(length * 4 + 4)
-    if (out.byteOffset % 4 !== 0) out = new Uint8Array(length * 4 + 4)
-    const codepoints = new Uint32Array(out.buffer, out.byteOffset, length + 1)
+    if (this.highSurrogate !== 0) {
+      str = String.fromCharCode(this.highSurrogate) + str
+      this.highSurrogate = 0
+    }
+    let length = str.length
+    const last = str.charCodeAt(length - 1)
+    if ((last & 0xFC00) === 0xD800) {
+      this.highSurrogate = last
+      length--
+    }
+
+    const isLE = this.isLE
+    const out = this.backend.allocBytes(length * 4)
     let pos = 0
-    let highSurrogate = this.highSurrogate
-    const be = !this.isLE
-
-    for (let index = 0; index < length; index++) {
-      const code = str.charCodeAt(index)
-
-      if (highSurrogate !== 0) {
-        if (code >= 0xDC00 && code <= 0xDFFF) {
-          const codepoint = (((highSurrogate - 0xD800) << 10) | (code - 0xDC00)) + 0x10000
-          codepoints[pos++] = be ? swap32(codepoint) : codepoint
-          highSurrogate = 0
-          continue
+    if (out.length < DATA_VIEW_MIN_BYTES) {
+      for (let index = 0; index < length; index++) {
+        let code = str.charCodeAt(index)
+        if ((code & 0xF800) === 0xD800) {
+          code = surrogateCodepoint(str, index)
+          if (code > 0xFFFF) index++
         }
-        codepoints[pos++] = be ? REPLACEMENT_SWAPPED : REPLACEMENT
-        highSurrogate = 0
+        // The highest byte is always 0, as allocated.
+        out[isLE ? pos : pos + 3] = code
+        out[isLE ? pos + 1 : pos + 2] = code >> 8
+        out[isLE ? pos + 2 : pos + 1] = code >> 16
+        pos += 4
       }
-
-      if (code < 0xD800 || code > 0xDFFF) {
-        // The two high bytes are zero, so a swap only moves the low ones up.
-        codepoints[pos++] = be ? ((code & 0xFF) << 24) | ((code & 0xFF00) << 8) : code
-      } else if (code <= 0xDBFF) {
-        highSurrogate = code
-      } else {
-        codepoints[pos++] = be ? REPLACEMENT_SWAPPED : REPLACEMENT
+    } else {
+      const view = new DataView(out.buffer, out.byteOffset, out.length)
+      for (let index = 0; index < length; index++) {
+        let code = str.charCodeAt(index)
+        if ((code & 0xF800) === 0xD800) {
+          code = surrogateCodepoint(str, index)
+          if (code > 0xFFFF) index++
+        }
+        view.setUint32(pos, code, isLE)
+        pos += 4
       }
     }
-    this.highSurrogate = highSurrogate
 
-    const byteLength = pos * 4
-    return this.backend.bytesToResult(out, byteLength)
+    return this.backend.bytesToResult(out, pos)
   }
 
   end () {
@@ -151,23 +156,23 @@ class Utf32Decoder {
 
     if (split !== -1) pos = pushCodepoint(units, pos, split, fatal, errors)
 
-    // One read per code point when the input is aligned.
     const count = (end - i) >> 2
-    if (count > 0 && (src.byteOffset + i) % 4 === 0) {
+    if (isLE && count > 0 && (src.byteOffset + i) % 4 === 0) {
+      // Faster than a DataView, but only for aligned little-endian input.
       const codepoints = new Uint32Array(src.buffer, src.byteOffset + i, count)
-      if (isLE) {
-        for (let k = 0; k < count; k++) {
-          pos = pushCodepoint(units, pos, codepoints[k], fatal, errors)
-        }
-      } else {
-        for (let k = 0; k < count; k++) {
-          const x = codepoints[k]
-          pos = pushCodepoint(units, pos, swap32(x) >>> 0, fatal, errors)
-        }
+      for (let k = 0; k < count; k++) {
+        pos = pushCodepoint(units, pos, codepoints[k], fatal, errors)
       }
-    } else {
+    } else if (end - i < DATA_VIEW_MIN_BYTES) {
       for (; i < end; i += 4) {
         pos = pushCodepoint(units, pos, readCodepoint(src, i, isLE), fatal, errors)
+      }
+    } else {
+      const view = new DataView(src.buffer, src.byteOffset, end)
+      for (; i < end; i += 4) {
+        const codepoint = view.getUint32(i, isLE)
+        if (codepoint < 0xD800) units[pos++] = codepoint
+        else pos = pushCodepoint(units, pos, codepoint, fatal, errors)
       }
     }
 
@@ -182,9 +187,12 @@ class Utf32Decoder {
   }
 }
 
-// The result can be negative; a Uint32Array stores it as unsigned.
-function swap32 (x: number) {
-  return (x << 24) | ((x & 0xFF00) << 8) | ((x >>> 8) & 0xFF00) | (x >>> 24)
+// The code point of the pair that starts at `index`, or U+FFFD for a lone surrogate.
+function surrogateCodepoint (str: string, index: number) {
+  const code = str.charCodeAt(index)
+  const next = str.charCodeAt(index + 1)
+  if (code >= 0xDC00 || (next & 0xFC00) !== 0xDC00) return REPLACEMENT
+  return ((code - 0xD800) << 10) + (next - 0xDC00) + 0x10000
 }
 
 // Multiplies the high byte instead of shifting it, which would give a negative number.
@@ -260,6 +268,13 @@ class Utf32AutoDecoder {
     return this.decoder.write(buf)
   }
 
+  // Complete input: no need to copy it while waiting for more.
+  decode (buf: Uint8Array) {
+    this.initialBufs.push(buf)
+    this.initialBufsLen += buf.length
+    return this.end() as string
+  }
+
   end () {
     if (this.decoder) { return this.decoder!.end() }
     // Fewer than 32 bytes arrived: decide with those.
@@ -269,8 +284,6 @@ class Utf32AutoDecoder {
   }
 
   _chooseDecoder () {
-    const encoding = detectEncoding(this.initialBufs, this.options.defaultEncoding)
-    this.decoder = this.iconv.getDecoder(encoding, this.options)
     let input = this.initialBufs[0] ?? new Uint8Array(0)
     if (this.initialBufs.length > 1) {
       // One write: when fatal, an error in one buffer must not drop the ones after it.
@@ -282,36 +295,28 @@ class Utf32AutoDecoder {
       }
     }
     this.initialBufs.length = this.initialBufsLen = 0
+    this.decoder = this.iconv.getDecoder(detectEncoding(input, this.options.defaultEncoding), this.options)
     return this.decoder.write(input)
   }
 }
 
 // Without a BOM, counts the code units that look like BMP characters in each byte order.
-function detectEncoding (bufs: Uint8Array[], defaultEncoding: string | number | undefined) {
-  const b = []
-  let charsProcessed = 0
+function detectEncoding (buf: Uint8Array, defaultEncoding: string | number | undefined) {
   let invalidLE = 0; let invalidBE = 0 // Above U+10FFFF in each byte order.
   let bmpCharsLE = 0; let bmpCharsBE = 0
 
-  for (let i = 0; i < bufs.length && charsProcessed < 100; i++) {
-    const buf = bufs[i]
-    for (let j = 0; j < buf.length && charsProcessed < 100; j++) {
-      b.push(buf[j])
-      if (b.length === 4) {
-        if (charsProcessed === 0) {
-          if (b[0] === 0xFF && b[1] === 0xFE && b[2] === 0 && b[3] === 0) { return "utf-32le" }
-          if (b[0] === 0 && b[1] === 0 && b[2] === 0xFE && b[3] === 0xFF) { return "utf-32be" }
-        }
-
-        if (b[0] !== 0 || b[1] > 0x10) { invalidBE++ }
-        if (b[3] !== 0 || b[2] > 0x10) { invalidLE++ }
-        if (b[0] === 0 && b[1] === 0 && (b[2] !== 0 || b[3] !== 0)) { bmpCharsBE++ }
-        if ((b[0] !== 0 || b[1] !== 0) && b[2] === 0 && b[3] === 0) { bmpCharsLE++ }
-
-        b.length = 0
-        charsProcessed++
-      }
+  const end = Math.min(buf.length - 3, 400)
+  for (let i = 0; i < end; i += 4) {
+    const b0 = buf[i]; const b1 = buf[i + 1]; const b2 = buf[i + 2]; const b3 = buf[i + 3]
+    if (i === 0) {
+      if (b0 === 0xFF && b1 === 0xFE && b2 === 0 && b3 === 0) { return "utf-32le" }
+      if (b0 === 0 && b1 === 0 && b2 === 0xFE && b3 === 0xFF) { return "utf-32be" }
     }
+
+    if (b0 !== 0 || b1 > 0x10) { invalidBE++ }
+    if (b3 !== 0 || b2 > 0x10) { invalidLE++ }
+    if (b0 === 0 && b1 === 0 && (b2 !== 0 || b3 !== 0)) { bmpCharsBE++ }
+    if ((b0 !== 0 || b1 !== 0) && b2 === 0 && b3 === 0) { bmpCharsLE++ }
   }
 
   if (bmpCharsBE - invalidBE > bmpCharsLE - invalidLE) { return "utf-32be" }
