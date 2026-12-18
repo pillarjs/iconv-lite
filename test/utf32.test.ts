@@ -410,6 +410,8 @@ describe("UTF-32 with large chunks and custom backends", function () {
     })
     const instance = new Iconv(backend)
     expect(hex(instance.encode("a😀", "utf32be"), true)).toBe("00 00 00 61 00 01 f6 00")
+    const long = "a😀".repeat(50)
+    expect(hex(instance.encode(long, "utf32be"), true)).toBe(hex(iconv.encode(long, "utf32be")))
   })
 })
 
@@ -460,6 +462,17 @@ describe("UTF-32 short and long paths", function () {
       view.setUint32(80, 0xFFFFFFFF, isLE)
       expect(iconv.decode(bytes, encoding)).toBe("a".repeat(10) + "\uFFFD" + "a".repeat(9) + "\uFFFD" + "a".repeat(79))
       expect(() => iconv.decode(bytes, encoding, { fatal: true })).toThrow("Invalid UTF-32 code unit: 0xd800")
+    })
+
+    it(`${encoding} handles the first surrogate or invalid code point at every position`, function () {
+      for (const special of ["\u{1F600}", "\uD800", "\uDC00", "\uE000", "\uFFFF"]) {
+        for (let position = 0; position <= 100; position += 5) {
+          const text = "\u4E2D".repeat(position) + special + "\u6587".repeat(100 - position)
+          const bytes = reference(text, isLE)
+          expect(hex(iconv.encode(text, encoding))).toBe(hex(bytes, true))
+          expect(iconv.decode(bytes, encoding)).toBe(text.toWellFormed())
+        }
+      }
     })
 
     it(`utf-32 detects ${encoding} the same for complete and streamed input`, function () {

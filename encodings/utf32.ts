@@ -22,7 +22,7 @@ const UTF32BE_BOM = [0x00, 0x00, 0xFE, 0xFF] as const
 const SHARED_UNITS = 8192
 let sharedUnits: Uint16Array | undefined
 
-// Below this many bytes, single byte accesses cost less than creating a DataView.
+// Below this many bytes, single byte accesses cost less than creating a view.
 const DATA_VIEW_MIN_BYTES = 256
 
 class Utf32LECodec {
@@ -79,7 +79,18 @@ class Utf32Encoder<Bytes extends Uint8Array> {
       }
     } else {
       const view = new DataView(out.buffer, out.byteOffset, out.length)
-      for (let index = 0; index < length; index++) {
+      let index = 0
+      if (this.backend.encodeUtf16 && out.byteOffset % 4 === 0) {
+        // Reading native UTF-16 is faster than charCodeAt(), up to the first surrogate.
+        const utf16 = this.backend.encodeUtf16(str, false)
+        const units = new Uint16Array(utf16.buffer, utf16.byteOffset, length)
+        const codepoints = new Uint32Array(out.buffer, out.byteOffset, length)
+        while (index < length && (units[index] & 0xF800) !== 0xD800) index++
+        if (isLE) codepoints.set(units.subarray(0, index))
+        else for (let k = 0; k < index; k++) codepoints[k] = (units[k] << 24) | ((units[k] & 0xFF00) << 8)
+        pos = index * 4
+      }
+      for (; index < length; index++) {
         let code = str.charCodeAt(index)
         if ((code & 0xF800) === 0xD800) {
           code = surrogateCodepoint(str, index)
@@ -95,10 +106,8 @@ class Utf32Encoder<Bytes extends Uint8Array> {
 
   end () {
     if (this.highSurrogate === 0) { return }
-    const out = this.backend.allocBytes(4)
-    out.set(this.isLE ? [0xFD, 0xFF, 0, 0] : [0, 0, 0xFF, 0xFD])
     this.highSurrogate = 0
-    return this.backend.bytesToResult(out, 4)
+    return this.write("\uFFFD")
   }
 }
 
@@ -157,13 +166,25 @@ class Utf32Decoder {
     if (split !== -1) pos = pushCodepoint(units, pos, split, fatal, errors)
 
     const count = (end - i) >> 2
-    if (isLE && count > 0 && (src.byteOffset + i) % 4 === 0) {
-      // Faster than a DataView, but only for aligned little-endian input.
+    if (count >= 32 && (src.byteOffset + i) % 4 === 0) {
+      // One unit per code point, up to the first that is not a BMP character.
       const codepoints = new Uint32Array(src.buffer, src.byteOffset + i, count)
-      for (let k = 0; k < count; k++) {
-        pos = pushCodepoint(units, pos, codepoints[k], fatal, errors)
+      let k = 0
+      if (isLE) {
+        while (k < count && codepoints[k] <= 0xFFFF && (codepoints[k] & 0xF800) !== 0xD800) k++
+        units.set(codepoints.subarray(0, k), pos)
+      } else {
+        for (; k < count; k++) {
+          const swapped = codepoints[k]
+          if ((swapped & 0xFFFF) !== 0 || (swapped & 0xF80000) === 0xD80000) break
+          units[pos + k] = ((swapped >>> 8) & 0xFF00) | (swapped >>> 24)
+        }
       }
-    } else if (end - i < DATA_VIEW_MIN_BYTES) {
+      pos += k
+      i += k * 4
+    }
+
+    if (end - i < DATA_VIEW_MIN_BYTES) {
       for (; i < end; i += 4) {
         pos = pushCodepoint(units, pos, readCodepoint(src, i, isLE), fatal, errors)
       }
@@ -300,27 +321,28 @@ class Utf32AutoDecoder {
   }
 }
 
+// 1 for a BMP character, -1 above U+10FFFF, 0 otherwise.
+function plausibility (codepoint: number) {
+  if (codepoint > 0x10FFFF) return -1
+  return codepoint > 0 && codepoint <= 0xFFFF ? 1 : 0
+}
+
 // Without a BOM, counts the code units that look like BMP characters in each byte order.
 function detectEncoding (buf: Uint8Array, defaultEncoding: string | number | undefined) {
-  let invalidLE = 0; let invalidBE = 0 // Above U+10FFFF in each byte order.
-  let bmpCharsLE = 0; let bmpCharsBE = 0
-
+  let score = 0 // Positive for little-endian.
   const end = Math.min(buf.length - 3, 400)
   for (let i = 0; i < end; i += 4) {
-    const b0 = buf[i]; const b1 = buf[i + 1]; const b2 = buf[i + 2]; const b3 = buf[i + 3]
+    const le = readCodepoint(buf, i, true)
+    const be = readCodepoint(buf, i, false)
     if (i === 0) {
-      if (b0 === 0xFF && b1 === 0xFE && b2 === 0 && b3 === 0) { return "utf-32le" }
-      if (b0 === 0 && b1 === 0 && b2 === 0xFE && b3 === 0xFF) { return "utf-32be" }
+      if (le === 0xFEFF) { return "utf-32le" }
+      if (be === 0xFEFF) { return "utf-32be" }
     }
-
-    if (b0 !== 0 || b1 > 0x10) { invalidBE++ }
-    if (b3 !== 0 || b2 > 0x10) { invalidLE++ }
-    if (b0 === 0 && b1 === 0 && (b2 !== 0 || b3 !== 0)) { bmpCharsBE++ }
-    if ((b0 !== 0 || b1 !== 0) && b2 === 0 && b3 === 0) { bmpCharsLE++ }
+    score += plausibility(le) - plausibility(be)
   }
 
-  if (bmpCharsBE - invalidBE > bmpCharsLE - invalidLE) { return "utf-32be" }
-  if (bmpCharsBE - invalidBE < bmpCharsLE - invalidLE) { return "utf-32le" }
+  if (score < 0) { return "utf-32be" }
+  if (score > 0) { return "utf-32le" }
 
   return defaultEncoding || "utf-32le"
 }
