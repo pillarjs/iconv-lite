@@ -12,6 +12,10 @@
 
 - Treat characters above U+00FF in hex and Base64 input as invalid on the Web backend, as recent Node.js releases such as 22.24 and 26.15 do. Their low byte was read instead, so `Ł` (U+0141) counted as `A`. Hex parsing now stops at such a character and Base64 parsing skips it. The Node backend follows the `Buffer` of the Node.js version in use.
 
+- Keep the text before a dangling Base64 character when decoding UTF-7 and UTF-7-IMAP. A run such as `+AGEAYgBjA-`, with one character too many, decoded to a single `�` and lost the whole run; it now decodes to `abc�`, however the input is split into chunks.
+
+- Replace a shift character (`+` in UTF-7, `&` in UTF-7-IMAP) at the end of the input with `�`, as the decoder already did before any other invalid character. `abc+` decoded to `abc` with no sign of the error.
+
 ## 1.0.0-beta.4
 
 ### 🚀 Improvements

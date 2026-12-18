@@ -484,8 +484,8 @@ class Utf7Decoder {
 
   /**
    * Decodes a Base64 string (Base64 alphabet only) to its UTF-16BE code units. No validation: bytes
-   * are paired into code units verbatim (a lone surrogate passes through), and invalid Base64
-   * (length % 4 === 1) yields "" (the caller flags that as ill-formed).
+   * are paired into code units verbatim (a lone surrogate passes through). `length % 4` must not be 1,
+   * which atob() and fromBase64() reject; `_decodeRun` drops that dangling char.
    * @param {string} base64
    * @returns {string}
    */
@@ -495,11 +495,9 @@ class Utf7Decoder {
     // Small-run fast path (the common case: a short Base64 run amid mostly-ASCII text -- mail headers,
     // IMAP folder names). A 6-bit accumulator decodes straight into a string: no atob, no typed array,
     // no TextDecoder setup, which is ~2-8x faster for short runs. A lone surrogate passes through
-    // naturally (fromCharCode emits the raw code unit), so no surrogate scan is needed. atob rejects a
-    // length of 4k+1 Base64 chars (no whole final unit), so mirror that to stay identical with the bulk
-    // paths. `this.inv` already maps IMAP's ',' to 63, so no ','->'/' rewrite is needed here.
+    // naturally (fromCharCode emits the raw code unit), so no surrogate scan is needed.
+    // `this.inv` already maps IMAP's ',' to 63, so no ','->'/' rewrite is needed here.
     if (((length * 3) >> 3) < SMALL_RUN_MAX_UNITS) {
-      if ((length & 3) === 1) { return "" }
       const inv = this.inv
       let bits = 0
       let nbits = 0
@@ -522,12 +520,7 @@ class Utf7Decoder {
     // natively. A surrogate (high byte 0xD8-0xDF) must pass through verbatim, which TextDecoder won't
     // do, so scan for one and pair the bytes by hand only when present.
     if (HAS_FROM_BASE64 && ((std.length * 3) >> 3) >= FROM_BASE64_MIN_UNITS) {
-      let bytes
-      try {
-        bytes = (Uint8Array as NativeUint8ArrayConstructor).fromBase64(std, { lastChunkHandling: "loose" })
-      } catch {
-        return ""
-      }
+      const bytes = (Uint8Array as NativeUint8ArrayConstructor).fromBase64(std, { lastChunkHandling: "loose" })
       const unitCount = bytes.length >> 1
       let hasSurrogate = false
       for (let bytePos = 0; bytePos < unitCount * 2; bytePos += 2) {
@@ -548,12 +541,7 @@ class Utf7Decoder {
 
     // Fallback (Node < 25, and shorter runs): atob() yields a binary string, paired by hand. For a
     // long surrogate-free run, the bulk TextDecoder("utf-16le") step still beats fromCharCode.
-    let bytes
-    try {
-      bytes = atob(std)
-    } catch {
-      return ""
-    }
+    const bytes = atob(std)
     const unitCount = bytes.length >> 1
     if (this.units.length < unitCount) { this.units = new Uint16Array(unitCount) }
     const units = this.units
@@ -584,7 +572,8 @@ class Utf7Decoder {
     if (!bad && leftover > 0 && (this.inv[base64.charCodeAt(length - 1)] & ((1 << leftover) - 1)) !== 0) {
       bad = true
     }
-    const decoded = this._decodeBase64(base64)
+    // A dangling char (length % 4 === 1) never completes a code unit, and atob() would reject the run.
+    const decoded = this._decodeBase64(length % 4 === 1 ? base64.slice(0, -1) : base64)
     return bad ? decoded + "�" : decoded
   }
 
@@ -648,10 +637,11 @@ class Utf7Decoder {
     return result
   }
 
-  /** @returns {string|undefined} Any code units decoded from a Base64 run still open at end of input. */
+  /** @returns {string|undefined} The rest of a Base64 run still open at end of input; U+FFFD for a lone shift-in. */
   end () {
     // A stream may end mid-run (the trailing '-' is optional), so decode whatever is buffered.
-    const result = this.inBase64 ? this._decodeRun(this.pending) : ""
+    let result = ""
+    if (this.inBase64) result = this.sawBase64 ? this._decodeRun(this.pending) : "\uFFFD"
     this.inBase64 = false
     this.pending = ""
     this.sawBase64 = false
