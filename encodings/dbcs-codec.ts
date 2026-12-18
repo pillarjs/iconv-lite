@@ -1,6 +1,6 @@
 import type { Backend, WebIconv, EncodeOptions, DecodeOptions } from "../lib/iconv.js"
 import { EncodingHandler, EncodingBuffer, getDefaultCharByte } from "../lib/encoding-handler.js"
-import { getDefaultCharUnicode, replaceDecodeErrors, asciiPrefixLength } from "../lib/decoding.js"
+import { getDefaultCharUnicode, replaceDecodeErrors, asciiPrefixLength, getUnits, NATIVE_ASCII_MIN_BYTES } from "../lib/decoding.js"
 import { forEachVlqRun } from "./vlq-runs.js"
 
 // Multibyte codec. In this scheme, a character is represented by 1 or more bytes.
@@ -830,19 +830,19 @@ class DBCSDecoder {
       buf = input
     }
     if (buf.length === 0) return ""
-    if (buf.length >= 64 && this.asciiCompatible && this.nodeIdx === 0 && this.prevBytes.length === 0 && !Array.isArray(buf)) {
+    if (buf.length >= NATIVE_ASCII_MIN_BYTES && this.asciiCompatible && this.nodeIdx === 0 && this.prevBytes.length === 0 && !Array.isArray(buf)) {
       // Avoid a native scan when either endpoint already rules out an ASCII block.
       if ((buf[0] | buf[buf.length - 1]) < 0x80 && this.backend.isAscii?.(buf)) {
-        return this.backend.decodeBytes(buf, "binary")
+        return this.backend.decodeBytes(buf, "ascii")
       }
       const asciiLength = asciiPrefixLength(buf)
-      if (asciiLength === buf.length) return this.backend.decodeBytes(buf, "binary")
+      if (asciiLength === buf.length) return this.backend.decodeBytes(buf, "ascii")
       if (asciiLength >= 64) {
-        return this.backend.decodeBytes(buf.subarray(0, asciiLength), "binary") + this.write(buf.subarray(asciiLength))
+        return this.backend.decodeBytes(buf.subarray(0, asciiLength), "ascii") + this.write(buf.subarray(asciiLength))
       }
     }
     // Buffered bytes can complete a surrogate pair/sequence or need reprocessing.
-    let newBuf = this.backend.allocRawChars(buf.length + this.prevBytes.length)
+    let newBuf = getUnits(this.backend, buf.length + this.prevBytes.length)
     const errors: number[] | undefined = this.#defaultCharUnicode === "\uFFFD" ? undefined : []
     let nodeIdx = this.nodeIdx
     const prevBytes = this.prevBytes; const prevOffset = this.prevBytes.length

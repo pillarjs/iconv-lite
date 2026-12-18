@@ -22,7 +22,8 @@ export default {
   },
   decodeBytes (bytes, encoding) {
     const buf = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
-    return buf.toString(encoding)
+    // For ASCII bytes both give the same text, and "binary" is faster.
+    return buf.toString(encoding === "ascii" ? "binary" : encoding)
   },
   copyBytes (bytes) {
     return Buffer.from(bytes)

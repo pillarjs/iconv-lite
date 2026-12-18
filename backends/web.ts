@@ -10,6 +10,7 @@ import type { Backend } from "../lib/iconv.js"
 // V8 keeps typed arrays of up to 64 bytes on its heap; an ArrayBuffer of any size costs far more.
 const SMALL_ARRAY_BYTES = 64
 const utf8Encoder = new TextEncoder()
+const utf8Decoder = new TextDecoder("utf-8", { ignoreBOM: true })
 const utf16Decoder = new TextDecoder("utf-16le", { ignoreBOM: true })
 const HEX_BYTES = Array.from({ length: 256 }, (_, byte) => byte.toString(16).padStart(2, "0"))
 const BASE64_VALUES = new Int16Array(256).fill(-1)
@@ -30,6 +31,7 @@ export default {
     return bytes
   },
   decodeBytes (bytes, encoding) {
+    if (encoding === "ascii") return utf8Decoder.decode(bytes)
     if (encoding === "hex") {
       if (typeof (bytes as NativeUint8Array).toHex === "function") return (bytes as NativeUint8Array).toHex()
       let result = ""
