@@ -132,6 +132,20 @@ describe("UTF-7 codec", function () {
     expect(iconv.decode(buf("+" + "A".repeat(348) + "-"), "utf-7")).toBe("\u0000".repeat(130) + "\uFFFD")
   })
 
+  it("fits the densest output and encodes UTF-7-IMAP the same in one call or in chunks", function () {
+    // Single shifted characters between direct ones give the most bytes per character.
+    expect(enc("é" + "aé".repeat(100), "utf-7")).toBe("+AOk-" + "a+AOk-".repeat(100))
+    expect(enc("é" + "&é".repeat(100), "utf-7-imap")).toBe("&AOk-" + "&-&AOk-".repeat(100))
+    for (const text of ["é", "aéñ", "中文é&~", "é\uD83D\uDE00"]) {
+      for (let split = 0; split <= text.length; split++) {
+        const encoder = iconv.getEncoder("utf-7-imap")
+        const result = utils.concatBufs([encoder.write(text.slice(0, split)), encoder.write(text.slice(split)), encoder.end() ?? utils.bytes("")])
+        expect(utils.hex(result), `split at ${split}`).toBe(utils.hex(iconv.encode(text, "utf-7-imap")))
+        expect(encoder.end()).toBe(undefined)
+      }
+    }
+  })
+
   it("replaces ill-formed runs the same way at every chunk boundary", function () {
     const long = "AGEAYgBj".repeat(50)
     for (const [encoding, shift] of [["utf-7", "+"], ["utf-7-imap", "&"]] as const) {

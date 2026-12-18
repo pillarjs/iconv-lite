@@ -54,6 +54,8 @@ const UTF7_NONDIRECT = new RegExp("[^" + UTF7_DIRECT_CHARS.replace(/[\]\\^-]/g, 
 
 // One char per byte. "latin1" means windows-1252 here, which only differs from Latin-1 above ASCII.
 const latin1Decoder = new TextDecoder("latin1")
+// Below this, the backend's conversion costs less than the native call.
+const LATIN1_DECODER_MIN_BYTES = 64
 
 // Only for runs without surrogates: it would replace a lone one with U+FFFD.
 const utf16leDecoder = new TextDecoder("utf-16le", { ignoreBOM: true })
@@ -101,9 +103,7 @@ function flushBase64Tail (out: Uint8Array, pos: number, bits: number, nbits: num
 
 function copyDirectRun (str: string, from: number, to: number, out: Uint8Array, pos: number) {
   if (to - from >= DIRECT_BULK_MIN) {
-    // Avoid an extra substring copy when the whole string is one direct run (common for ASCII).
-    const source = (from === 0 && to === str.length) ? str : str.slice(from, to)
-    return pos + asciiEncoder.encodeInto(source, out.subarray(pos)).written
+    return pos + asciiEncoder.encodeInto(str.slice(from, to), out.subarray(pos)).written
   }
   for (let index = from; index < to; index++) { out[pos++] = str.charCodeAt(index) }
   return pos
@@ -151,7 +151,7 @@ class Utf7Codec {
   }
 
   createDecoder (options: DecodeOptions | undefined, iconv: WebIconv) {
-    return new Utf7Decoder(PLUS, "+", INV, false)
+    return new Utf7Decoder("+", INV, false, iconv.backend)
   }
 
   get bomAware () { return true }
@@ -163,7 +163,7 @@ class Utf7IMAPCodec {
   }
 
   createDecoder (options: DecodeOptions | undefined, iconv: WebIconv) {
-    return new Utf7Decoder(AMP, "&", INV_IMAP, true)
+    return new Utf7Decoder("&", INV_IMAP, true, iconv.backend)
   }
 
   get bomAware () { return true }
@@ -179,16 +179,26 @@ class Utf7Encoder<Bytes extends Uint8Array> {
 
   write (str: string) {
     const length = str.length
-    const out = new Uint8Array(length * 5 + 10)
+    // Worst case: single shifted characters between direct ones, 6 bytes for every 2, such as "+AOk-a".
+    const out = this.backend.allocBytes(length * 3 + 2)
     let pos = 0
     let cursor = 0
 
     while (cursor < length) {
-      const directStart = cursor
-      UTF7_NONDIRECT.lastIndex = cursor
-      const match = UTF7_NONDIRECT.exec(str)
-      cursor = match ? match.index : length
-      pos = copyDirectRun(str, directStart, cursor, out, pos)
+      // Most direct runs are short: copy while scanning, and use the native scan only for the rest.
+      const near = Math.min(length, cursor + DIRECT_BULK_MIN)
+      let next = 0
+      while (cursor < near && utf7IsDirect(next = str.charCodeAt(cursor))) {
+        out[pos++] = next
+        cursor++
+      }
+      if (cursor === near && cursor < length) {
+        const directStart = cursor
+        UTF7_NONDIRECT.lastIndex = cursor
+        const match = UTF7_NONDIRECT.exec(str)
+        cursor = match ? match.index : length
+        pos = copyDirectRun(str, directStart, cursor, out, pos)
+      }
       if (cursor >= length) { break }
 
       const code = str.charCodeAt(cursor)
@@ -227,56 +237,71 @@ class Utf7IMAPEncoder<Bytes extends Uint8Array> {
     this.nbits = 0
   }
 
-  _closeBase64 (out: Uint8Array, pos: number) {
-    pos = flushBase64Tail(out, pos, this.bits, this.nbits, BASE64_IMAP_BYTES)
-    out[pos++] = MINUS
-    this.inBase64 = false
-    this.bits = 0
-    this.nbits = 0
-    return pos
-  }
+  write (str: string) { return this.#encode(str, false) }
 
-  write (str: string) {
-    const out = new Uint8Array(str.length * 5 + 10)
+  // Closes the run in the same output, without a second result to concatenate.
+  encode (str: string) { return this.#encode(str, true) }
+
+  #encode (str: string, final: boolean) {
+    // Worst case: single shifted characters between "&", 7 bytes for every 2, plus the end of an open run.
+    const out = this.backend.allocBytes(str.length * 4 + 4)
+    let { inBase64, bits, nbits } = this
     let pos = 0
 
     for (let cursor = 0; cursor < str.length; cursor++) {
       const code = str.charCodeAt(cursor)
 
       if (code >= 0x20 && code <= 0x7e) {
-        if (this.inBase64) { pos = this._closeBase64(out, pos) }
+        if (inBase64) {
+          pos = flushBase64Tail(out, pos, bits, nbits, BASE64_IMAP_BYTES)
+          out[pos++] = MINUS
+          inBase64 = false
+          bits = nbits = 0
+        }
         out[pos++] = code
         if (code === AMP) { out[pos++] = MINUS }
       } else {
-        if (!this.inBase64) {
+        if (!inBase64) {
           out[pos++] = AMP
-          this.inBase64 = true
+          inBase64 = true
         }
-        this.bits = (this.bits << 16) | code
-        this.nbits += 16
-        while (this.nbits >= 6) {
-          this.nbits -= 6
-          out[pos++] = BASE64_IMAP_BYTES[(this.bits >> this.nbits) & 0x3f]
-          this.bits &= (1 << this.nbits) - 1
+        // With 0, 2 or 4 bits left over, 16 more complete two or three Base64 characters.
+        bits = (bits << 16) | code
+        if (nbits === 0) {
+          out[pos++] = BASE64_IMAP_BYTES[code >> 10]
+          out[pos++] = BASE64_IMAP_BYTES[(code >> 4) & 0x3f]
+          nbits = 4
+        } else {
+          nbits -= 2
+          out[pos++] = BASE64_IMAP_BYTES[(bits >> (nbits + 12)) & 0x3f]
+          out[pos++] = BASE64_IMAP_BYTES[(bits >> (nbits + 6)) & 0x3f]
+          out[pos++] = BASE64_IMAP_BYTES[(bits >> nbits) & 0x3f]
         }
       }
     }
 
+    if (final && inBase64) {
+      pos = flushBase64Tail(out, pos, bits, nbits, BASE64_IMAP_BYTES)
+      out[pos++] = MINUS
+      inBase64 = false
+      bits = nbits = 0
+    }
+    this.inBase64 = inBase64
+    this.bits = bits
+    this.nbits = nbits
     return this.backend.bytesToResult(out, pos)
   }
 
   end () {
-    const out = new Uint8Array(2)
-    const pos = this.inBase64 ? this._closeBase64(out, 0) : 0
-    return this.backend.bytesToResult(out, pos)
+    return this.inBase64 ? this.#encode("", true) : undefined
   }
 }
 
 // A run split across chunks decodes its aligned prefix and carries fewer than 8 characters.
 // Ill-formed input (RFC 2152) becomes U+FFFD; lone surrogates pass through.
 class Utf7Decoder {
-  declare shiftIn: number
-  declare literal: string
+  declare backend: Backend
+  declare shiftIn: string
   declare inv: Int8Array<ArrayBufferLike>
   declare imap: boolean
   declare inBase64: boolean
@@ -284,9 +309,9 @@ class Utf7Decoder {
   declare sawBase64: boolean
   declare units: Uint16Array<ArrayBuffer>
 
-  constructor (shiftIn: number, literal: string, inv: Int8Array, imap: boolean) {
+  constructor (shiftIn: string, inv: Int8Array, imap: boolean, backend: Backend) {
+    this.backend = backend
     this.shiftIn = shiftIn
-    this.literal = literal
     this.inv = inv
     this.imap = imap
 
@@ -373,7 +398,9 @@ class Utf7Decoder {
   }
 
   write (buf: Uint8Array) {
-    const chars = latin1Decoder.decode(buf)
+    const chars = buf.length < LATIN1_DECODER_MIN_BYTES
+      ? this.backend.decodeBytes(buf, "binary")
+      : latin1Decoder.decode(buf)
     const length = chars.length
     let result = ""
     let cursor = 0
@@ -382,7 +409,7 @@ class Utf7Decoder {
 
     while (cursor < length) {
       if (!this.inBase64) {
-        const shift = buf.indexOf(this.shiftIn, cursor)
+        const shift = chars.indexOf(this.shiftIn, cursor)
         const directEnd = shift === -1 ? length : shift
         if (directEnd > cursor) {
           if (hasNonAscii === -1) { hasNonAscii = chars.search(NON_ASCII) !== -1 ? 1 : 0 }
@@ -411,7 +438,7 @@ class Utf7Decoder {
         const terminator = buf[runEnd]
         if (!this.sawBase64) {
           // "+-" is a literal "+"; any other non-Base64 character after the shift is ill-formed.
-          result += terminator === MINUS ? this.literal : "�"
+          result += terminator === MINUS ? this.shiftIn : "�"
         } else {
           result += this._decodeRun(runChars)
         }
