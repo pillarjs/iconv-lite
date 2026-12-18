@@ -14,7 +14,6 @@ class SBCSCodec {
   declare encodeBuf: Uint8Array
   declare unitTable: Uint8Array
   declare asciiCompatible: boolean
-  declare asciiDecodes: boolean
 
   constructor (codecOptions: SBCSOptions, iconv: WebIconv) {
     if (!codecOptions.chars || (codecOptions.chars.length !== 128 && codecOptions.chars.length !== 256)) {
@@ -42,8 +41,8 @@ class SBCSCodec {
     const encodeBuf = iconv.backend.allocBytes(65536, DEFAULT_CHAR_BYTE)
     for (let i = 0; i < decodeBuf.length; i++) {
       const code = decodeBuf[i]
-      // U+FFFD marks unassigned bytes, not an encodable character.
-      if (code !== 0xFFFD) encodeBuf[code] = i
+      // U+FFFD marks unassigned bytes. Of several bytes for a character, use the one equal to it, or else the last.
+      if (code !== 0xFFFD && (i === code || decodeBuf[code] !== code)) encodeBuf[code] = i
     }
     this.encodeBuf = encodeBuf
 
@@ -59,15 +58,12 @@ class SBCSCodec {
     }
     this.unitTable = unitTable
 
-    // ASCII runs can use native conversions only when ASCII bytes decode to themselves,
-    // and, for encoding, ASCII characters also encode back to those bytes.
-    let asciiDecodes = true
+    // ASCII runs can use native conversions only when ASCII bytes decode to themselves;
+    // the characters then encode back to those bytes, by the rule above.
     let asciiCompatible = true
     for (let i = 0; i < 0x80; i++) {
-      if (decodeBuf[i] !== i) asciiDecodes = asciiCompatible = false
-      else if (encodeBuf[i] !== i) asciiCompatible = false
+      if (decodeBuf[i] !== i) asciiCompatible = false
     }
-    this.asciiDecodes = asciiDecodes
     this.asciiCompatible = asciiCompatible
   }
 
@@ -225,11 +221,11 @@ class SBCSDecoder {
   declare fatal: boolean
   declare encodingName: string
   #defaultCharUnicode: string
-  #asciiDecodes: boolean
+  #asciiCompatible: boolean
 
   constructor (opts: DecodeOptions | undefined, codec: SBCSCodec, backend: Backend) {
     this.decodeBuf = codec.decodeBuf
-    this.#asciiDecodes = codec.asciiDecodes
+    this.#asciiCompatible = codec.asciiCompatible
     this.backend = backend
     this.fatal = !!opts?.fatal
     this.encodingName = codec.encodingName
@@ -239,7 +235,7 @@ class SBCSDecoder {
   write (buf: Uint8Array) {
     // Long ASCII runs decode natively: ASCII bytes are never invalid or replaced.
     // Checking the first run first keeps mixed text from paying for a full scan.
-    if (buf.length >= ASCII_RUN_LENGTH && this.#asciiDecodes && !Array.isArray(buf) &&
+    if (buf.length >= ASCII_RUN_LENGTH && this.#asciiCompatible && !Array.isArray(buf) &&
         asciiPrefixLength(buf, ASCII_RUN_LENGTH) === ASCII_RUN_LENGTH) {
       if (buf[buf.length - 1] < 0x80 && this.backend.isAscii?.(buf)) {
         return this.backend.decodeBytes(buf, "binary")
