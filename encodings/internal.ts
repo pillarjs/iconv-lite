@@ -154,6 +154,8 @@ class InternalEncoder<Bytes extends Uint8Array> {
 // ------------------------------------------------------------------------------
 // Except base64 encoder, which must keep its state.
 
+const NON_BASE64 = /[^A-Za-z0-9+/=_-]/g
+
 class InternalEncoderBase64<Bytes extends Uint8Array> {
   declare backend: Backend<Bytes>
   declare prevStr: string
@@ -163,13 +165,26 @@ class InternalEncoderBase64<Bytes extends Uint8Array> {
     this.prevStr = ""
   }
 
+  // A complete input needs no split into quads.
+  encode (str: string) {
+    return this.backend.encodeString(str, "base64")
+  }
+
   write (str: string) {
+    // Line breaks are the usual ignored characters; removing them natively skips the slow path below.
+    str = str.replaceAll("\n", "").replaceAll("\r", "")
     str = this.prevStr + str
+    const bytes = this.#encodeQuads(str)
+    // Fewer bytes than the quads hold: padding, or ignored characters that must not count towards a quad.
+    return bytes.length === Math.floor(str.length / 4) * 3
+      ? bytes
+      : this.#encodeQuads(str.replace(NON_BASE64, ""))
+  }
+
+  #encodeQuads (str: string) {
     const completeQuads = str.length - (str.length % 4)
     this.prevStr = str.slice(completeQuads)
-    str = str.slice(0, completeQuads)
-
-    return this.backend.encodeString(str, "base64")
+    return this.backend.encodeString(str.slice(0, completeQuads), "base64")
   }
 
   end () {
