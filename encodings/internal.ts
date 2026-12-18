@@ -159,7 +159,7 @@ const NON_BASE64 = /[^A-Za-z0-9+/=_-]/g
 // Backends read the low byte of each character, as Buffer does, and skip it if it isn't Base64.
 function dropIgnored (char: string) {
   const low = String.fromCharCode(char.charCodeAt(0) & 0xFF)
-  return low.search(NON_BASE64) === -1 ? low : ""
+  return low.replace(NON_BASE64, "")
 }
 
 class InternalEncoderBase64<Bytes extends Uint8Array> {
@@ -177,6 +177,8 @@ class InternalEncoderBase64<Bytes extends Uint8Array> {
   }
 
   write (str: string) {
+    // Line breaks are the usual ignored characters; removing them natively skips the slow path below.
+    str = str.replaceAll("\n", "").replaceAll("\r", "")
     str = this.prevStr + str
     const bytes = this.#encodeQuads(str)
     // Fewer bytes than the quads hold: padding, or ignored characters that must not count towards a quad.
