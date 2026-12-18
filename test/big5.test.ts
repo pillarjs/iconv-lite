@@ -20,6 +20,12 @@ describe("Big5 tests", function () {
     expect(iconv.decode(testStringBig5Buffer, "cp950")).toBe(testString)
   })
 
+  // https://www.unicode.org/Public/MAPPINGS/VENDORS/MICSFT/WindowsBestFit/bestfit950.txt
+  it("cp950 encodes 十 and 卅 to their main codes, not to the duplicates", function () {
+    expect(utils.hex(iconv.encode("十卅", "cp950"))).toBe("a4 51 a4 ca")
+    expect(iconv.decode(utils.bytes("a451a4caa2cca2ce"), "cp950")).toBe("十卅十卅")
+  })
+
   it("Big5 correctly decodes and encodes characters · and ×", function () {
     // https://github.com/ashtuchkin/iconv-lite/issues/13
     // Reference: http://www.unicode.org/Public/MAPPINGS/VENDORS/MICSFT/WINDOWS/CP950.TXT

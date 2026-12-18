@@ -23,6 +23,24 @@ describe("SBCS ASCII blocks", function () {
     })
   }
 
+  it("armscii8 encodes ASCII punctuation as ASCII and still decodes its duplicates", function () {
+    for (const text of ["(a), b-c.", "(a), b-c. ".repeat(20)]) {
+      expect(iconv.encode(text, "armscii8")).toStrictEqual(iconv.encode(text, "ascii"))
+    }
+    expect(iconv.decode(utils.bytes("a5a4abaca9"), "armscii8")).toBe("(),-.")
+  })
+
+  it("prefers the byte equal to the character only when it decodes to it", function () {
+    const custom = new Iconv(iconv.backend)
+    const chars = Array.from({ length: 256 }, (_, i) => String.fromCharCode(i))
+    chars[0x3F] = "\u00BF"
+    chars[0xA1] = "?"
+    chars[0xA2] = "!"
+    chars[0xA3] = chars[0xA4] = "Ж"
+    custom.addEncoding({ "x-duplicates": { type: "_sbcs", chars: chars.join("") } })
+    expect(utils.hex(custom.encode("?!Ж", "x-duplicates"))).toBe("a1 21 a4")
+  })
+
   it("encodes non-ASCII characters before, after and between ASCII blocks", function () {
     const block = "A".repeat(128)
     for (const prefixLength of [0, 1, 63, 64, 128]) {

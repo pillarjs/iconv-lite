@@ -111,6 +111,9 @@ describe("Full SBCS encoding tests", { timeout: 10000 }, function () {
 
             if (strExpected === strActual) return
 
+            // GNU libiconv encodes some ASCII punctuation to its duplicates from 0xA4 up; we keep ASCII, as glibc does.
+            if (enc === "armscii8" && i < 0x80 && strActual === utils.hex(utils.bytes([i]))) return
+
             // We are not supporting unicode normalization/decomposition of input, so skip it.
             // (when single unicode char results in >1 encoded chars because of diacritics)
             if (normalizedEncodings[enc] && strActual === errorCharHex) {

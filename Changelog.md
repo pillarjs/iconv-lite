@@ -6,6 +6,10 @@
 
 - Stop encoding EUC-JP characters to three-byte JIS X 0212 codes, as the Encoding Standard requires: its EUC-JP encoder uses only JIS X 0208. The 5,786 characters that exist only in JIS X 0212, such as `¡` (`8F A2 C2`) and `˘` (`8F A2 AF`), now encode as `?` or reach `invalidCharHandler`. Browsers already reject them. Decoding is unchanged, and the encoder's lookup table shrinks from about 100 KB to 50 KB.
 
+- Encode `十` and `卅` in CP950 to their main codes, `A4 51` and `A4 CA`, as Windows and Big5 encoders do. They encoded to the duplicates `A2 CC` and `A2 CE`. Decoding is unchanged and still accepts both.
+
+- Encode `(`, `)`, `,`, `-` and `.` in ARMSCII-8 as ASCII bytes, as glibc does. They encoded to the duplicates `A5`, `A4`, `AB`, `AC` and `A9`, as in GNU libiconv, so plain ASCII text did not stay ASCII. Decoding is unchanged. Custom single-byte tables follow the same rule: a byte that decodes to itself wins over its duplicates.
+
 ### 🚀 Improvements
 
 - Speed up UTF-7 and UTF-7-IMAP for short text, their main use. On Node.js, 6–12 characters encode about 4–14x faster, because output uses pooled buffers and UTF-7-IMAP no longer joins two results. Input shorter than 64 bytes decodes about 1.2–1.6x faster on both backends. Output buffers also reserve less memory: at most 3 bytes per character in UTF-7 and 4 in UTF-7-IMAP, instead of 5.
