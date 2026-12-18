@@ -154,6 +154,14 @@ class InternalEncoder<Bytes extends Uint8Array> {
 // ------------------------------------------------------------------------------
 // Except base64 encoder, which must keep its state.
 
+const NON_BASE64 = /[^A-Za-z0-9+/=_-]/g
+
+// Backends read the low byte of each character, as Buffer does, and skip it if it isn't Base64.
+function dropIgnored (char: string) {
+  const low = String.fromCharCode(char.charCodeAt(0) & 0xFF)
+  return low.search(NON_BASE64) === -1 ? low : ""
+}
+
 class InternalEncoderBase64<Bytes extends Uint8Array> {
   declare backend: Backend<Bytes>
   declare prevStr: string
@@ -163,13 +171,24 @@ class InternalEncoderBase64<Bytes extends Uint8Array> {
     this.prevStr = ""
   }
 
+  // A complete input needs no split into quads.
+  encode (str: string) {
+    return this.backend.encodeString(str, "base64")
+  }
+
   write (str: string) {
     str = this.prevStr + str
+    const bytes = this.#encodeQuads(str)
+    // Fewer bytes than the quads hold: padding, or ignored characters that must not count towards a quad.
+    return bytes.length === Math.floor(str.length / 4) * 3
+      ? bytes
+      : this.#encodeQuads(str.replace(NON_BASE64, dropIgnored))
+  }
+
+  #encodeQuads (str: string) {
     const completeQuads = str.length - (str.length % 4)
     this.prevStr = str.slice(completeQuads)
-    str = str.slice(0, completeQuads)
-
-    return this.backend.encodeString(str, "base64")
+    return this.backend.encodeString(str.slice(0, completeQuads), "base64")
   }
 
   end () {

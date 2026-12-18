@@ -120,6 +120,20 @@ describe("Internal codecs", function () {
     }
   })
 
+  it("skips line breaks and other ignored characters in Base64 without losing bytes", function () {
+    // A MIME line has 76 characters. U+FEFF is ignored and U+0141 reads as "A", as in Buffer.
+    const mime = "QUJD".repeat(19) + "\r\nSGVsbG8="
+    const mimeBytes = utils.hex(utils.bytes("41 42 43 ".repeat(19) + "48 65 6c 6c 6f"))
+    for (const [text, expected] of [[mime, mimeBytes], ["\uFEFFSGVs\nbG8=", "48 65 6c 6c 6f"], ["S G\tV s b-_\u0141", "48 65 6c 6f ef c0"]] as const) {
+      expect(utils.hex(iconv.encode(text, "base64"))).toBe(expected)
+      for (let split = 0; split <= text.length; split++) {
+        const encoder = iconv.getEncoder("base64")
+        const result = utils.concatBufs([encoder.write(text.slice(0, split)), encoder.write(text.slice(split)), encoder.end()])
+        expect(utils.hex(result), `split at ${split}`).toBe(expected)
+      }
+    }
+  })
+
   it("preserves binary, hex and Base64 input after callers mutate it", function () {
     for (const [encoding, expected] of [["binary", "\x80\xff"], ["hex", "80ff"], ["base64", "gP8="]] as const) {
       const input = new Uint8Array([0x80, 0xff])
