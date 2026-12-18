@@ -207,17 +207,24 @@ class Utf32Decoder {
     let i = 0
 
     // Finish a code point that was split across the previous chunk boundary.
+    let split = -1
     if (overflow.length > 0) {
       for (; i < src.length && overflow.length < 4; i++) { overflow.push(src[i]) }
-      if (overflow.length === 4) {
-        pos = pushCodepoint(units, pos, readCodepoint(overflow, 0, isLE), fatal, errors)
-        overflow.length = 0
-      }
+      if (overflow.length < 4) return ""
+      split = readCodepoint(overflow, 0, isLE)
+      overflow.length = 0
     }
+
+    // Keep the trailing bytes that don't complete a code point for the next chunk. Do it before
+    // decoding, which throws when fatal: the next write must start on a code point boundary.
+    const end = src.length - ((src.length - i) & 3)
+    for (let k = end; k < src.length; k++) { overflow.push(src[k]) }
+
+    if (split !== -1) pos = pushCodepoint(units, pos, split, fatal, errors)
 
     // Main loop. View aligned input as code points (one read each, byte-swapped for big-endian)
     // instead of assembling them byte by byte; fall back to byte reads for unaligned input.
-    const count = (src.length - i) >> 2
+    const count = (end - i) >> 2
     if (count > 0 && (src.byteOffset + i) % 4 === 0) {
       const codepoints = new Uint32Array(src.buffer, src.byteOffset + i, count)
       if (isLE) {
@@ -230,15 +237,11 @@ class Utf32Decoder {
           pos = pushCodepoint(units, pos, swap32(x) >>> 0, fatal, errors)
         }
       }
-      i += count * 4
     } else {
-      for (; i < src.length - 3; i += 4) {
+      for (; i < end; i += 4) {
         pos = pushCodepoint(units, pos, readCodepoint(src, i, isLE), fatal, errors)
       }
     }
-
-    // Keep the trailing bytes that don't complete a code point for the next chunk.
-    for (; i < src.length; i++) { overflow.push(src[i]) }
 
     return replaceDecodeErrors(this.backend.rawCharsToResult(units, pos), errors, this.#defaultCharUnicode)
   }
@@ -373,9 +376,18 @@ class Utf32AutoDecoder {
   _chooseDecoder () {
     const encoding = detectEncoding(this.initialBufs, this.options.defaultEncoding)
     this.decoder = this.iconv.getDecoder(encoding, this.options)
-    const res = this.initialBufs.reduce((acc, buf) => acc + this.decoder!.write(buf), "")
+    let input = this.initialBufs[0] ?? new Uint8Array(0)
+    if (this.initialBufs.length > 1) {
+      // One write: when fatal, an error in one buffer must not drop the ones after it.
+      input = new Uint8Array(this.initialBufsLen)
+      let offset = 0
+      for (const buf of this.initialBufs) {
+        input.set(buf, offset)
+        offset += buf.length
+      }
+    }
     this.initialBufs.length = this.initialBufsLen = 0
-    return res
+    return this.decoder.write(input)
   }
 }
 

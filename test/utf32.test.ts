@@ -273,6 +273,34 @@ describe("UTF-32 general codec", function () {
 })
 
 describe("UTF-32 fatal error types", function () {
+  it("keeps decoding after a fatal error, at every chunk boundary", function () {
+    // Only writes that complete the invalid code point throw; later code points stay aligned.
+    const bytes = utils.bytes("41 00 00 00 00 00 11 11 42 00 00 00 43 00 00 00 44 00 00 00 45 00 00 00 46 00 00 00 47 00 00 00 48 00 00 00")
+    for (const encoding of ["utf-32le", "utf-32be", "utf-32"]) {
+      const input = encoding === "utf-32be" ? Uint8Array.from(bytes, (_, i) => bytes[i ^ 3]) : bytes
+      for (let first = 0; first <= 12; first++) {
+        for (let second = Math.max(first, 8); second <= 16; second++) {
+          const decoder = iconv.getDecoder(encoding, { fatal: true })
+          let failures = 0
+          const write = (chunk: Uint8Array) => {
+            try { return decoder.write(chunk) } catch (error) {
+              expect(error).toBeInstanceOf(TypeError)
+              failures++
+              return ""
+            }
+          }
+          write(input.subarray(0, first))
+          write(input.subarray(first, second))
+          write(input.subarray(second, 32))
+          const message = `${encoding} split at ${first} and ${second}`
+          expect(failures, message).toBe(1)
+          expect(write(input.subarray(32)), message).toBe("H")
+          expect(decoder.end(), message).toBe(undefined)
+        }
+      }
+    }
+  })
+
   for (const [encoding, byteOrder] of [
     ["utf32le", "utf32le"], ["utf32be", "utf32be"],
     ["utf32", "utf32le"], ["utf32", "utf32be"]

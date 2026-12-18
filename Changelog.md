@@ -20,6 +20,8 @@
 
 - Replace a shift character (`+` in UTF-7, `&` in UTF-7-IMAP) at the end of the input with `�`, as the decoder already did before any other invalid character. `abc+` decoded to `abc` with no sign of the error.
 
+- Keep UTF-32 decoders usable after a `fatal` error. When an invalid code point was split between two chunks, every later `write()` threw, even for valid input. When the rejected chunk ended in the middle of a code point, those bytes were lost and everything after them decoded wrongly. Now only the failing `write()` is rejected, as with single-byte encodings.
+
 ## 1.0.0-beta.4
 
 ### 🚀 Improvements
