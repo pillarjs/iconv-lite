@@ -4,6 +4,7 @@
 [![NPM Downloads][npm-downloads-image]][npm-downloads-url]
 [![License][license-image]][license-url]
 [![NPM Install Size][npm-install-size-image]][npm-install-size-url]
+[![Socket Badge][socket-badge-image]][socket-badge-url]
 
 * No need for native code compilation. Quick to install, works on Windows, Web, and in sandboxed environments.
 * Used in popular projects like [Express.js (body_parser)](https://github.com/expressjs/body-parser), 
@@ -403,3 +404,5 @@ Node versions 0.10.31 and 0.11.13 are buggy, don't use them (see [#65](https://g
 [npm-install-size-url]: https://packagephobia.com/result?p=iconv-lite
 [license-image]: https://img.shields.io/npm/l/iconv-lite.svg
 [license-url]: https://github.com/ashtuchkin/iconv-lite/blob/HEAD/LICENSE
+[socket-badge-image]: https://badge.socket.dev/npm/package/iconv-lite
+[socket-badge-url]: https://socket.dev/npm/package/iconv-lite
