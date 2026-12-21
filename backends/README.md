@@ -35,6 +35,9 @@ interface IconvLiteBackend {
     bytesToResult(bytes: Uint8Array, finalLen: int): BackendBytes;
     concatByteResults(bufs: BackendBytes[]): BackendBytes;
     
+    // Optional: native read of UTF-16 code units from `start` into a shared array, up to its length.
+    readUnits?(str: string, start: int): Uint16Array;
+
     // Decoder output: allocRawChars -> use Uint16Array -> rawCharsToResult().
     allocRawChars(numChars: int): Uint16Array;
     rawCharsToResult(rawChars: Uint16Array, finalLen: int): string;

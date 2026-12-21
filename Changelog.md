@@ -30,6 +30,8 @@
 
 - Encode short text faster in GBK, GB18030, Big5, EUC-KR, Shift_JIS and EUC-JP. On the Web backend, output of up to 64 bytes no longer allocates an oversized `ArrayBuffer`: GBK text of 24–48 characters with ASCII encodes about 3–5x faster. On Node.js, ASCII text encodes about 1.1–1.6x faster from 24 to 128 characters and about 2x faster at 1,000.
 
+- Encode text faster in single-byte encodings such as Windows-1251. On Node.js, Cyrillic text encodes about 1.2–1.4x faster from 1,000 characters, and text with `?` or unmapped characters about 1.2–1.9x faster from 100. ASCII text encodes about 1.6–4.5x faster on Node.js from 100 characters, and about 2.8–3.8x faster on the Web backend from 5,000.
+
 ### 🐞 Bug fixes
 
 - Fix Base64 input with line breaks or other ignored characters, such as MIME bodies wrapped at 76 characters. `encode(text, "base64")` could drop the last bytes, and encoder streams could also corrupt every byte after a chunk boundary, because ignored characters counted towards each group of four. The output now matches `Buffer.from(text, "base64")` for complete input, and no longer depends on where line breaks fall between chunks.

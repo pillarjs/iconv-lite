@@ -4,6 +4,8 @@ import { isAscii } from "node:buffer"
 
 // Up to this length, writing the bytes here is faster than a native call.
 const SHORT_UTF16_LENGTH = 16
+const units = new Uint16Array(4096)
+const unitBytes = Buffer.from(units.buffer)
 const fillBytes = Uint8Array.prototype.fill as (this: Buffer, value: number) => Buffer
 
 export default {
@@ -18,6 +20,10 @@ export default {
     if (bigEndian) return Buffer.from(bytes).swap16().toString("ucs2")
     const buf = Buffer.isBuffer(bytes) ? bytes : Buffer.from(bytes.buffer, bytes.byteOffset, bytes.byteLength)
     return buf.toString("ucs2")
+  },
+  readUnits (str, start) {
+    unitBytes.write(start === 0 && str.length <= units.length ? str : str.slice(start, start + units.length), "utf16le")
+    return units
   },
   // Keep the internal encodings on Node's native conversion paths.
   encodeString (str, encoding) {
