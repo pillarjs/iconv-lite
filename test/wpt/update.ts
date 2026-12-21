@@ -17,14 +17,20 @@ const WPT_REPO = "https://github.com/web-platform-tests/wpt.git"
 const FILES = [
   "encoding/api-basics.any.js",
   "encoding/api-invalid-label.any.js",
+  "encoding/api-replacement-encodings.any.js",
   "encoding/api-surrogates-utf8.any.js",
+  "encoding/iso-2022-jp-decoder.any.js",
   "encoding/textdecoder-arguments.any.js",
   "encoding/textdecoder-byte-order-marks.any.js",
+  "encoding/textdecoder-copy.any.js",
   "encoding/textdecoder-eof.any.js",
+  "encoding/textdecoder-fatal-single-byte.any.js",
+  "encoding/textdecoder-fatal-streaming.any.js",
   "encoding/textdecoder-fatal.any.js",
   "encoding/textdecoder-ignorebom.any.js",
   "encoding/textdecoder-labels.any.js",
   "encoding/textdecoder-mistakes.any.js",
+  "encoding/textdecoder-streaming.any.js",
   "encoding/textdecoder-utf16-surrogates.any.js",
   "encoding/textencoder-constructor-non-utf.any.js",
   "encoding/textencoder-utf16-surrogates.any.js",
@@ -38,6 +44,7 @@ const FILES = [
   "encoding/legacy-mb-schinese/gb18030/gb18030-decoder.any.js",
   "encoding/legacy-mb-schinese/gb18030/resources/ranges.js",
   "encoding/resources/encodings.js",
+  "common/sab.js",
   "common/subset-tests.js"
 ]
 

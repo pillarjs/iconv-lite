@@ -17,7 +17,7 @@ WPT_BACKEND=web npm run test:wpt                  # Same, against iconv-lite/web
 
 The tests use the Node backend by default; `WPT_BACKEND=web` switches to `iconv-lite/web`.
 API and mapping checks run in Node. Browser/XHR and iframe variants are not covered.
-CI enforces selected files with `--strict` and generates the conformance report.
+CI fails on any assertion failure (`--strict`) and generates the conformance report.
 
 To refresh tests and mapping tables:
 
