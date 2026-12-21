@@ -34,7 +34,7 @@ describe("UTF-16 encoder surrogates at every length", function () {
   const units = ["a", "中", "\uD83D", "\uDCA9", "\uD800", "\uDC00", "\uD83D\uDCA9", "\uD83D", "\uD800"]
   for (const encoding of ["utf-16le", "utf-16be"]) {
     it(`${encoding} matches String#toWellFormed()`, function () {
-      for (const length of [0, 1, 2, 3, 8, 63, 64, 65, 66, 1000]) {
+      for (const length of [0, 1, 2, 3, 15, 16, 17, 18, 63, 64, 65, 66, 1000]) {
         for (let offset = 0; offset < units.length; offset++) {
           const text = (units.slice(offset).join("") + units.join("").repeat(100)).slice(0, length)
           const expected = Array.from(text.toWellFormed().split(""), char => {
