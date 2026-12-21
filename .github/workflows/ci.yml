@@ -169,9 +169,7 @@ jobs:
         shell: bash
         run: |
           for backend in node web; do
-            for wpt_file in single-byte-decoder textencoder-constructor-non-utf textdecoder-labels textdecoder-mistakes; do
-              WPT_BACKEND=$backend node test/wpt/run.ts "$wpt_file" --strict || exit 1
-            done
+            WPT_BACKEND=$backend node test/wpt/run.ts "" --strict || exit 1
           done
 
       - name: WPT encoding conformance report
