@@ -2,15 +2,8 @@ import type { Backend, WebIconv, EncodeOptions, DecodeOptions, DecoderStream } f
 import { TextEncoderWithHandler, isUnicodeScalar } from "../lib/encoding-handler.js"
 
 // == UTF16-LE / UTF16-BE codecs ===============================================
-//
-// Decoding follows the WHATWG-standard TextDecoder (available in both Node and browsers), so it
-// conforms to the Encoding Standard's "shared UTF-16 decoder": invalid input (lone/unpaired
-// surrogates, a trailing odd byte) is replaced with U+FFFD ('�'). This also makes the Node and Web
-// backends behave identically, so the decoder no longer depends on the backend.
-//
-// Note: the Encoding Standard defines no UTF-16 *encoder* (only UTF-8), so the encoders below are an
-// iconv-lite extension; like TextEncoder, they replace lone surrogates with U+FFFD. Node uses native UTF-16 encoding;
-// other backends use the code-unit loops below and convert the final bytes to their result type.
+// Decoding follows https://encoding.spec.whatwg.org/#shared-utf-16-decoder
+// The standard defines no UTF-16 encoder; ours replaces lone surrogates with U+FFFD, as TextEncoder does.
 
 // == UTF16-LE codec. ==========================================================
 
@@ -49,10 +42,9 @@ function createEncoder<Bytes extends Uint8Array> (isLE: boolean, options: Encode
     : encoder
 }
 
-// Shorter text writes bytes one by one: a Uint16Array view would force V8 to create an ArrayBuffer.
+// A Uint16Array view would make V8 create an ArrayBuffer for shorter text.
 const UNIT_VIEW_MIN_LENGTH = 33
 
-// A lone surrogate becomes U+FFFD, so the output is always well formed.
 class Utf16EndianEncoder<Bytes extends Uint8Array> {
   declare backend: Backend<Bytes>
   declare isLE: boolean
@@ -86,7 +78,7 @@ class Utf16EndianEncoder<Bytes extends Uint8Array> {
         bytes[isLE ? pos + 1 : pos] = char >> 8
       }
     } else {
-      // Assumes a little-endian platform, like the rest of this library.
+      // Assumes a little-endian platform.
       const chars = new Uint16Array(bytes.buffer, bytes.byteOffset, length)
       if (isLE) {
         for (let i = 0; i < length; i++) chars[i] = str.charCodeAt(i)
@@ -108,16 +100,8 @@ class Utf16EndianEncoder<Bytes extends Uint8Array> {
 }
 
 // == Decoder (shared between LE and BE) =======================================
-// Built on the WHATWG TextDecoder, which implements the Encoding Standard's shared UTF-16 decoder.
-// Streaming (chunk boundaries, split code units and split surrogate pairs) and U+FFFD replacement
-// of invalid input are handled by TextDecoder itself.
-// `ignoreBOM: true` leaves BOM stripping to iconv-lite's BOM handling (these codecs are bomAware).
-//
-// Backends with native UTF-16 decoding (Node) take a fast path when no bytes are pending and the
-// chunk holds whole code units. A well-formed result is exactly what TextDecoder would return. In
-// non-fatal mode, lone surrogates are replaced with U+FFFD as TextDecoder does, except a lead
-// surrogate at the end of the chunk, which TextDecoder holds back to pair with the next chunk.
-// Everything else goes through TextDecoder, which is only created when first needed.
+// TextDecoder handles errors and split input; `ignoreBOM` leaves the BOM to iconv-lite's own handling.
+// The native fast path (Node) needs whole code units and nothing pending.
 
 class Utf16EndianDecoder {
   declare label: string
@@ -133,8 +117,6 @@ class Utf16EndianDecoder {
   constructor (label: string, options: DecodeOptions | undefined, backend: Backend) {
     this.label = label
     this.bigEndian = label === "utf-16be"
-    // Opt-in WHATWG "fatal" mode: throw on invalid input instead of replacing with U+FFFD.
-    // Default (fatal: false) matches TextDecoder's default and iconv-lite's lenient behavior.
     this.fatal = !!(options && options.fatal)
     this.backend = backend
     this.decoder = null
@@ -168,8 +150,7 @@ class Utf16EndianDecoder {
       throw e
     }
     this.odd ^= buf.length & 1
-    // With an even byte count the chunk ends on a code unit boundary, so its last unit is the
-    // stream's last one: TextDecoder only holds it back if it is a lead surrogate.
+    // After whole code units, TextDecoder only holds back a lead surrogate.
     if (this.odd === 0 && buf.length >= 2) {
       const last = this.bigEndian ? buf[buf.length - 2] : buf[buf.length - 1]
       this.clean = (last & 0xFC) !== 0xD8
@@ -187,13 +168,8 @@ class Utf16EndianDecoder {
 }
 
 // == UTF-16 codec =============================================================
-// iconv-lite extension (NOT WHATWG: the Encoding Standard maps the "utf-16" label straight to
-// UTF-16LE). The decoder chooses automatically from UTF-16LE and UTF-16BE using the BOM and a
-// space-based heuristic, defaulting to UTF-16LE (prevalent and the default in Node).
-// http://en.wikipedia.org/wiki/UTF-16 and http://encoding.spec.whatwg.org/#utf-16le
-// Decoder default can be changed: iconv.decode(buf, 'utf16', {defaultEncoding: 'utf-16be'});
-
-// Encoder uses UTF-16LE and prepends BOM (which can be overridden with addBOM: false).
+// iconv-lite extension: the standard maps the "utf-16" label to UTF-16LE.
+// The decoder detects the byte order; the encoder writes UTF-16LE with a BOM unless `addBOM` is false.
 
 class Utf16Codec {
   createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>) {
