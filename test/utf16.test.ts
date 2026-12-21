@@ -14,9 +14,10 @@ const weirdBuf = utils.bytes("15 16 17 18") // Can't automatically detect whethe
 
 describe("UTF-16 encoder chunk boundaries", function () {
   for (const encoding of ["utf16le", "utf16be"]) {
-    it(`${encoding} preserves code units across every split, including empty writes`, function () {
-      const text = "\uFEFF\0日本\uD83D\uDCA9\uD800x\uDC00"
-      const expected = iconv.encode(text, encoding, { addBOM: true })
+    it(`${encoding} gives the same output across every split, including empty writes`, function () {
+      const text = "\uFEFF\0日本\uD83D\uDCA9\uD800x\uDC00\uD800"
+      const expected = iconv.encode("\uFEFF\0日本💩�x��", encoding, { addBOM: true })
+      expect(iconv.encode(text, encoding, { addBOM: true })).toStrictEqual(expected)
       for (let split = 0; split <= text.length; split++) {
         const encoder = iconv.getEncoder(encoding, { addBOM: true })
         const chunks = [encoder.write(text.slice(0, split)), encoder.write(""), encoder.write(text.slice(split))]
@@ -65,27 +66,34 @@ describe("UTF-16LE encoder", function () {
     expect(hex(iconv.encode(testStr, enc, { addBOM: true }))).toBe(hex(utf16leBOM) + " " + hex(utf16leBuf))
   })
 
-  // NOTE: I'm not sure what the right behavior is here. Node.js keeps all invalid surrogates as-is for
-  // both utf-16le and ucs2 encodings. TextEncoder can't encode utf-16, but when using utf-8, replaces
-  // these with '�'. Leaning towards Node side for now.
-  it("keeps single and invalid surrogates as-is", function () {
-    expect(hex(iconv.encode(" \uD800 \uDE00 \uDE00\uD800 \uD800", enc))).toBe(hex(utils.bytes("2000 00d8 2000 00de 2000 00de 00d8 2000 00d8")))
+  // Like TextEncoder does for UTF-8.
+  it("replaces unpaired surrogates with U+FFFD", function () {
+    expect(hex(iconv.encode(" \uD800 \uDE00 \uDE00\uD800 \uD800", enc))).toBe(hex(utils.bytes("2000 fdff 2000 fdff 2000 fdff fdff 2000 fdff")))
   })
 
-  it("has full 16-bit transparency", function () {
+  it("encodes every non-surrogate BMP code point as its code unit", function () {
     let s = ""
     const arr = []
     for (let i = 0; i < 65536; i++) {
+      if (i >= 0xD800 && i <= 0xDFFF) continue
       s += String.fromCharCode(i)
       arr.push(i & 0xff, i >> 8)
     }
     expect(hex(iconv.encode(s, enc))).toBe(hex(utils.bytes(arr)))
   })
 
-  it("keeps valid surrogate pairs split on a chunk boundary unchanged", function () {
+  it("joins a surrogate pair split on a chunk boundary", function () {
     const encoder = iconv.getEncoder(enc)
-    expect(hex(encoder.write("\uD83D"))).toBe("3d d8")
-    expect(hex(encoder.write("\uDCA9"))).toBe("a9 dc")
+    expect(hex(encoder.write("\uD83D"))).toBe("")
+    expect(hex(encoder.write("\uDCA9"))).toBe("3d d8 a9 dc")
+    expect(encoder.end()).toBe(undefined)
+  })
+
+  it("replaces a trailing high surrogate at end(), then stays usable", function () {
+    const encoder = iconv.getEncoder(enc)
+    expect(hex(encoder.write("a\uD83D"))).toBe("61 00")
+    expect(hex(encoder.end()!)).toBe("fd ff")
+    expect(hex(encoder.write("\uDCA9"))).toBe("fd ff")
     expect(encoder.end()).toBe(undefined)
   })
 })
@@ -190,15 +198,14 @@ describe("UTF-16BE encoder", function () {
     expect(hex(iconv.encode(testStr, enc, { addBOM: true }))).toBe(hex(utf16beBOM) + " " + hex(utf16beBuf))
   })
 
-  // See note in UTF-16LE encoder above; we need to keep them consistent.
-  it("keeps single and invalid surrogates as-is", function () {
-    expect(hex(iconv.encode(" \uD800 \uDE00 \uDE00\uD800 \uD800", enc))).toBe(hex(utils.bytes("0020 d800 0020 de00 0020 de00 d800 0020 d800")))
+  it("replaces unpaired surrogates with U+FFFD", function () {
+    expect(hex(iconv.encode(" \uD800 \uDE00 \uDE00\uD800 \uD800", enc))).toBe(hex(utils.bytes("0020 fffd 0020 fffd 0020 fffd fffd 0020 fffd")))
   })
 
-  it("handles valid surrogate pairs on chunk boundary correctly", function () {
+  it("joins a surrogate pair split on a chunk boundary", function () {
     const encoder = iconv.getEncoder(enc)
-    expect(hex(encoder.write("\uD83D"))).toBe("d8 3d")
-    expect(hex(encoder.write("\uDCA9"))).toBe("dc a9")
+    expect(hex(encoder.write("\uD83D"))).toBe("")
+    expect(hex(encoder.write("\uDCA9"))).toBe("d8 3d dc a9")
     expect(encoder.end()).toBe(undefined)
   })
 })
@@ -445,7 +452,11 @@ describe("UTF-16 decoder fast path and fallback", function () {
   // Well-formed text, lone surrogates, a split pair and a lone lead surrogate at the end.
   const text = "a﻿\0日💩b\uDC00c\uD800d😻e\uD83D"
   for (const encoding of ["utf-16le", "utf-16be"]) {
-    const bytes = iconv.encode(text, encoding)
+    // Built by hand: the encoder would replace the lone surrogates.
+    const bytes = utils.bytes(text.split("").flatMap(char => {
+      const code = char.charCodeAt(0)
+      return encoding === "utf-16le" ? [code & 0xFF, code >> 8] : [code >> 8, code & 0xFF]
+    }))
     const expected = new TextDecoder(encoding, { ignoreBOM: true }).decode(bytes)
 
     it(`${encoding} matches TextDecoder across every pair of split points`, function () {

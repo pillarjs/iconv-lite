@@ -128,8 +128,8 @@ text, including multicharacter Big5 mappings. Indices refer to the original inpu
 not the replacement text.
 
 The handler covers unmappable characters in single-byte and multibyte encodings,
-unpaired surrogates in UTF-8 and UTF-32, and characters above U+00FF in `binary`.
-UTF-16, CESU-8, and UTF-7 preserve UTF-16 code units, including unpaired surrogates,
+unpaired surrogates in UTF-8, UTF-16 and UTF-32, and characters above U+00FF in `binary`.
+CESU-8 and UTF-7 preserve UTF-16 code units, including unpaired surrogates,
 so they do not invoke the handler. `hex` and `base64` reject this option because
 they convert byte representations rather than text. Omitting the handler keeps
 the existing encoding behavior.

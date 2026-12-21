@@ -55,9 +55,9 @@ export interface EncodeOptions {
    * Return `false` or nothing to keep the default replacement bytes.
    * Thrown errors propagate to the caller or become errors on `encodeStream()`.
    *
-   * Used by single-byte and multibyte encoders, UTF-8, UTF-32, and binary.
+   * Used by single-byte and multibyte encoders, UTF-8, UTF-16, UTF-32, and binary.
    * These encoders buffer a trailing high surrogate until the next nonempty write or `end()`.
-   * UTF-16, CESU-8, and UTF-7 preserve all UTF-16 code units and never invoke it.
+   * CESU-8 and UTF-7 preserve all UTF-16 code units and never invoke it.
    * Hex and Base64 reject this option.
    *
    * @param char - The unencodable character.

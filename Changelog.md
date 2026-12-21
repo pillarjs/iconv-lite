@@ -10,6 +10,8 @@
 
 - Encode `(`, `)`, `,`, `-` and `.` in ARMSCII-8 as ASCII bytes, as glibc does. They encoded to the duplicates `A5`, `A4`, `AB`, `AC` and `A9`, as in GNU libiconv, so plain ASCII text did not stay ASCII. Decoding is unchanged. Custom single-byte tables follow the same rule: a byte that decodes to itself wins over its duplicates.
 
+- Replace unpaired surrogates with U+FFFD when encoding UTF-16LE, UTF-16BE and UTF-16, as `TextEncoder` does for UTF-8. `"a\ud800b"` encoded to `61 00 00 d8 62 00`, which is not valid UTF-16; it now encodes to `61 00 fd ff 62 00`. `invalidCharHandler` also receives these characters. Incremental encoders keep a trailing high surrogate until the next nonempty write or `end()`, so also use the bytes that `end()` returns. Well-formed text encodes as before.
+
 ### 🚀 Improvements
 
 - Speed up UTF-7 and UTF-7-IMAP for short text, their main use. On Node.js, 6–12 characters encode about 4–14x faster, because output uses pooled buffers and UTF-7-IMAP no longer joins two results. Input shorter than 64 bytes decodes about 1.2–1.6x faster on both backends. Output buffers also reserve less memory: at most 3 bytes per character in UTF-7 and 4 in UTF-7-IMAP, instead of 5.

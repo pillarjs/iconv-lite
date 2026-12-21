@@ -26,7 +26,7 @@ describe("invalidCharHandler (Unicode and binary)", function () {
     }
   })
 
-  for (const encoding of ["utf8", "utf32le", "utf32be", "utf32"]) {
+  for (const encoding of ["utf8", "utf16le", "utf16be", "utf16", "utf32le", "utf32be", "utf32"]) {
     it(`${encoding} reports malformed input and replaces it at original positions`, function () {
       const calls: unknown[] = []
       const result = iconv.encode("A\uDC00🙂\uD800B\uD800", encoding, {
@@ -112,7 +112,7 @@ describe("invalidCharHandler (Unicode and binary)", function () {
     expect(() => iconv.encode("世", "binary", { invalidCharHandler: () => "🙂" })).toThrowError(/Replacement .* cannot be encoded/)
   })
 
-  for (const encoding of ["utf16le", "utf16be", "utf16", "cesu8", "utf7", "utf7imap"]) {
+  for (const encoding of ["cesu8", "utf7", "utf7imap"]) {
     it(`${encoding} retains its lossless UTF-16 code-unit behavior`, function () {
       const input = "A🙂\uD800B\uDC00"
       expect(iconv.encode(input, encoding, {

@@ -1,4 +1,6 @@
 import type { Backend, WebIconv, EncodeOptions, DecodeOptions, DecoderStream } from "../lib/iconv.js"
+import { TextEncoderWithHandler, isUnicodeScalar } from "../lib/encoding-handler.js"
+
 // == UTF16-LE / UTF16-BE codecs ===============================================
 //
 // Decoding follows the WHATWG-standard TextDecoder (available in both Node and browsers), so it
@@ -7,14 +9,14 @@ import type { Backend, WebIconv, EncodeOptions, DecodeOptions, DecoderStream } f
 // backends behave identically, so the decoder no longer depends on the backend.
 //
 // Note: the Encoding Standard defines no UTF-16 *encoder* (only UTF-8), so the encoders below are an
-// iconv-lite extension; they pass lone surrogates through. Node uses native UTF-16 encoding;
+// iconv-lite extension; like TextEncoder, they replace lone surrogates with U+FFFD. Node uses native UTF-16 encoding;
 // other backends use the code-unit loops below and convert the final bytes to their result type.
 
 // == UTF16-LE codec. ==========================================================
 
 class Utf16LECodec {
   createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>) {
-    return new Utf16LEEncoder(iconv.backend)
+    return createEncoder(true, options, iconv)
   }
 
   createDecoder (options: DecodeOptions | undefined, iconv: WebIconv) {
@@ -28,7 +30,7 @@ class Utf16LECodec {
 
 class Utf16BECodec {
   createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>) {
-    return new Utf16BEEncoder(iconv.backend)
+    return createEncoder(false, options, iconv)
   }
 
   createDecoder (options: DecodeOptions | undefined, iconv: WebIconv) {
@@ -38,50 +40,71 @@ class Utf16BECodec {
   get bomAware () { return true }
 }
 
-// == Encoders =================================================================
+// == Encoder (shared between LE and BE) =======================================
 
-class Utf16LEEncoder<Bytes extends Uint8Array> {
+function createEncoder<Bytes extends Uint8Array> (isLE: boolean, options: EncodeOptions | undefined, iconv: WebIconv<Bytes>) {
+  const encoder = new Utf16EndianEncoder(iconv.backend, isLE)
+  return typeof options?.invalidCharHandler === "function"
+    ? new TextEncoderWithHandler(encoder, iconv.backend, options.invalidCharHandler, isLE ? "utf16le" : "utf16be", isUnicodeScalar, "\uFFFD")
+    : encoder
+}
+
+// Shorter text writes bytes one by one: a Uint16Array view would force V8 to create an ArrayBuffer.
+const UNIT_VIEW_MIN_LENGTH = 33
+
+// A lone surrogate becomes U+FFFD, so the output is always well formed.
+class Utf16EndianEncoder<Bytes extends Uint8Array> {
   declare backend: Backend<Bytes>
+  declare isLE: boolean
+  declare highSurrogate: string
 
-  constructor (backend: Backend<Bytes>) {
+  constructor (backend: Backend<Bytes>, isLE: boolean) {
     this.backend = backend
+    this.isLE = isLE
+    this.highSurrogate = ""
   }
 
   write (str: string) {
-    if (this.backend.encodeUtf16) return this.backend.encodeUtf16(str, false)
-    // On little-endian platforms (assumed throughout this lib) a Uint16Array view writes the
-    // code units in the correct byte order directly.
-    const bytes = new Uint8Array(str.length * 2)
-    const chars = new Uint16Array(bytes.buffer, 0, str.length)
-    for (let i = 0; i < str.length; i++) {
-      chars[i] = str.charCodeAt(i)
+    if (this.highSurrogate) {
+      str = this.highSurrogate + str
+      this.highSurrogate = ""
+    }
+    if ((str.charCodeAt(str.length - 1) & 0xFC00) === 0xD800) {
+      this.highSurrogate = str[str.length - 1]
+      str = str.slice(0, -1)
+    }
+    str = str.toWellFormed()
+
+    if (this.backend.encodeUtf16) return this.backend.encodeUtf16(str, !this.isLE)
+    const length = str.length
+    const isLE = this.isLE
+    const bytes = this.backend.allocBytes(length * 2)
+    if (length < UNIT_VIEW_MIN_LENGTH) {
+      for (let i = 0, pos = 0; i < length; i++, pos += 2) {
+        const char = str.charCodeAt(i)
+        bytes[isLE ? pos : pos + 1] = char
+        bytes[isLE ? pos + 1 : pos] = char >> 8
+      }
+    } else {
+      // Assumes a little-endian platform, like the rest of this library.
+      const chars = new Uint16Array(bytes.buffer, bytes.byteOffset, length)
+      if (isLE) {
+        for (let i = 0; i < length; i++) chars[i] = str.charCodeAt(i)
+      } else {
+        for (let i = 0; i < length; i++) {
+          const char = str.charCodeAt(i)
+          chars[i] = (char << 8) | (char >> 8)
+        }
+      }
     }
     return this.backend.bytesToResult(bytes, bytes.length)
   }
 
-  end (): undefined {}
-}
-
-class Utf16BEEncoder<Bytes extends Uint8Array> {
-  declare backend: Backend<Bytes>
-
-  constructor (backend: Backend<Bytes>) {
-    this.backend = backend
+  end () {
+    if (!this.highSurrogate) return
+    this.highSurrogate = ""
+    return this.write("\uFFFD")
   }
-
-  write (str: string) {
-    if (this.backend.encodeUtf16) return this.backend.encodeUtf16(str, true)
-    const bytes = new Uint8Array(str.length * 2)
-    let pos = 0
-    for (let i = 0; i < str.length; i++) {
-      const char = str.charCodeAt(i)
-      bytes[pos++] = char >> 8
-      bytes[pos++] = char & 0xff
-    }
-    return this.backend.bytesToResult(bytes, pos)
-  }
-
-  end (): undefined {}
 }
 
 // == Decoder (shared between LE and BE) =======================================
