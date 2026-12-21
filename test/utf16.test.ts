@@ -29,6 +29,25 @@ describe("UTF-16 encoder chunk boundaries", function () {
   }
 })
 
+describe("UTF-16 encoder surrogates at every length", function () {
+  // The byte, native and Uint16Array paths must agree with toWellFormed().
+  const units = ["a", "中", "\uD83D", "\uDCA9", "\uD800", "\uDC00", "\uD83D\uDCA9", "\uD83D", "\uD800"]
+  for (const encoding of ["utf-16le", "utf-16be"]) {
+    it(`${encoding} matches String#toWellFormed()`, function () {
+      for (const length of [0, 1, 2, 3, 8, 63, 64, 65, 66, 1000]) {
+        for (let offset = 0; offset < units.length; offset++) {
+          const text = (units.slice(offset).join("") + units.join("").repeat(100)).slice(0, length)
+          const expected = Array.from(text.toWellFormed().split(""), char => {
+            const code = char.charCodeAt(0)
+            return encoding === "utf-16le" ? [code & 0xFF, code >> 8] : [code >> 8, code & 0xFF]
+          }).flat()
+          expect(iconv.encode(text, encoding), JSON.stringify(text)).toStrictEqual(utils.bytes(expected))
+        }
+      }
+    })
+  }
+})
+
 describe("ucs2 alias", function () {
   it("decodes identically to utf-16le", function () {
     expect(iconv.decode(utf16leBuf, "ucs2")).toBe(iconv.decode(utf16leBuf, "utf-16le"))

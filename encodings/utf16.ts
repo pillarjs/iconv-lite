@@ -42,8 +42,8 @@ function createEncoder<Bytes extends Uint8Array> (isLE: boolean, options: Encode
     : encoder
 }
 
-// A Uint16Array view would make V8 create an ArrayBuffer for shorter text.
-const UNIT_VIEW_MIN_LENGTH = 33
+// For shorter text, creating a Uint16Array view costs more than it saves.
+const UNIT_VIEW_MIN_LENGTH = 65
 
 class Utf16EndianEncoder<Bytes extends Uint8Array> {
   declare backend: Backend<Bytes>
