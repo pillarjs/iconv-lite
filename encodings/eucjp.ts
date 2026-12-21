@@ -170,7 +170,32 @@ class EucJpDecoder {
     let pos = 0
     let lead = this.#lead
     let plane = this.#plane
+    const jis0208 = this.#jis0208
+    const jis0212 = this.#jis0212
     for (let i = 0; i < input.length; i++) {
+      if (!lead) {
+        // Complete, assigned characters need no state; the first other byte takes the path below.
+        for (; i + 1 < input.length; i++) {
+          let code = input[i]
+          if (code >= 0x80) {
+            const row = code - 0xA1
+            const cell = input[i + 1] - 0xA1
+            if ((cell >>> 0) > 93) break
+            if ((row >>> 0) <= 93) {
+              code = jis0208[row * 94 + cell]
+            } else if (code === 0x8E && cell <= 0xDF - 0xA1) {
+              code = 0xFF61 + cell
+            } else if (code === 0x8F && i + 2 < input.length && input[i + 2] >= 0xA1 && input[i + 2] <= 0xFE) {
+              code = jis0212[cell * 94 + input[i + 2] - 0xA1]
+              if (code !== 0) i++
+            } else break
+            if (code === 0) break
+            i++
+          }
+          chars[pos++] = code
+        }
+        if (i === input.length) break
+      }
       const byte = input[i]
       let code = 0
       if (lead) {
@@ -182,7 +207,7 @@ class EucJpDecoder {
         if (lead === 0x8E) {
           if (byte >= 0xA1 && byte <= 0xDF) code = 0xFF61 + byte - 0xA1
         } else if (lead >= 0xA1 && byte >= 0xA1 && byte <= 0xFE) {
-          code = (plane ? this.#jis0212 : this.#jis0208)[(lead - 0xA1) * 94 + byte - 0xA1]
+          code = (plane ? jis0212 : jis0208)[(lead - 0xA1) * 94 + byte - 0xA1]
         }
         lead = 0
         plane = false
@@ -191,19 +216,6 @@ class EucJpDecoder {
         chars[pos++] = byte
         continue
       } else if (byte === 0x8E || byte === 0x8F || (byte >= 0xA1 && byte <= 0xFE)) {
-        // Consume complete, assigned JIS X 0208 pairs without entering the
-        // incremental lead-byte state. Invalid or split pairs use the path above.
-        if (byte >= 0xA1) {
-          const trail = input[i + 1]
-          if (trail >= 0xA1 && trail <= 0xFE) {
-            const mapped = this.#jis0208[(byte - 0xA1) * 94 + trail - 0xA1]
-            if (mapped) {
-              chars[pos++] = mapped
-              i++
-              continue
-            }
-          }
-        }
         lead = byte
         continue
       }

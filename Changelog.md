@@ -34,6 +34,8 @@
 
 - Encode long text faster in GBK, GB18030, Big5, EUC-KR, Shift_JIS and EUC-JP. At 5,000 characters, text encodes about 1.2–1.5x faster on Node.js. On the Web backend, Chinese and Japanese text encodes about 1.2–1.3x faster, and Korean text with spaces is unchanged.
 
+- Decode ISO-2022-JP and EUC-JP faster on both backends. Long Japanese text decodes about 3–4.5x faster in ISO-2022-JP and 1.3–1.6x in EUC-JP, or 1.7–2.2x in EUC-JP with half-width katakana or JIS X 0212 characters. Plain ASCII in ISO-2022-JP, common in email, decodes about 17x faster on Node.js and 5x on the Web backend at 5,000 characters.
+
 ### 🐞 Bug fixes
 
 - Fix Base64 input with line breaks or other ignored characters, such as MIME bodies wrapped at 76 characters. `encode(text, "base64")` could drop the last bytes, and encoder streams could also corrupt every byte after a chunk boundary, because ignored characters counted towards each group of four. The output now matches `Buffer.from(text, "base64")` for complete input, and no longer depends on where line breaks fall between chunks.
