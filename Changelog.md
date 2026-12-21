@@ -10,6 +10,10 @@
 
 - Encode `(`, `)`, `,`, `-` and `.` in ARMSCII-8 as ASCII bytes, as glibc does. They encoded to the duplicates `A5`, `A4`, `AB`, `AC` and `A9`, as in GNU libiconv, so plain ASCII text did not stay ASCII. Decoding is unchanged. Custom single-byte tables follow the same rule: a byte that decodes to itself wins over its duplicates.
 
+- Replace unpaired surrogates with U+FFFD when encoding UTF-16LE, UTF-16BE and UTF-16, as `TextEncoder` does for UTF-8. `"a\ud800b"` encoded to `61 00 00 d8 62 00`, which is not valid UTF-16; it now encodes to `61 00 fd ff 62 00`. `invalidCharHandler` also receives these characters. Incremental encoders keep a trailing high surrogate until the next nonempty write or `end()`, so also use the bytes that `end()` returns. Well-formed text encodes as before.
+
+- Stop guessing the byte order of `utf-16` input without a BOM. It now decodes as UTF-16LE, as the Encoding Standard requires. The guess counted zero bytes, so it misread valid UTF-16LE text with characters such as `一` (U+4E00) or the ideographic space (U+3000): `　一倀` decoded to `0NP`. A BOM still selects UTF-16LE or UTF-16BE. For UTF-16BE without a BOM, use `utf-16be` or pass `defaultEncoding: "utf-16be"`. Streams also return text from the second byte instead of waiting for 16. Input without a BOM decodes about 3–11x faster from 8 to 1,000 characters.
+
 ### 🚀 Improvements
 
 - Speed up UTF-7 and UTF-7-IMAP for short text, their main use. On Node.js, 6–12 characters encode about 4–14x faster, because output uses pooled buffers and UTF-7-IMAP no longer joins two results. Input shorter than 64 bytes decodes about 1.2–1.6x faster on both backends. Output buffers also reserve less memory: at most 3 bytes per character in UTF-7 and 4 in UTF-7-IMAP, instead of 5.
@@ -19,6 +23,10 @@
 - Decode longer ASCII text about 5–8x faster on the Web backend with single-byte, double-byte and EUC-JP codecs. The check for non-ASCII bytes now reads four at a time, and checked text goes through the native UTF-8 decoder.
 
 - Speed up UTF-32. Long text without emoji decodes about 1.6–2.2x faster on both backends and encodes about 1.8–3.6x faster on Node.js, through native copies and UTF-16 conversion. Six characters encode about 1.4–1.5x faster on Node.js and 11–16x faster on the Web backend, where short output no longer allocates its own `ArrayBuffer`. They also decode about 4x faster with the `utf-32` label, which no longer copies complete input to detect its byte order.
+
+- Decode UTF-16LE and UTF-16BE about 3–4.5x faster on the Web backend for up to 48 characters, and about 1.4–1.5x faster at 1,000. Calls now share a `TextDecoder` instead of each creating one.
+
+- Speed up UTF-16 encoding of short text. On the Web backend, UTF-16LE encodes about 4–5x faster up to 12 characters, 1.4–2.8x faster from 33 to 64, and 1.3x faster at 1,000. On Node.js, up to 9 characters encode about 1.1–1.5x faster in both byte orders. The new check for unpaired surrogates slows down longer non-ASCII text on Node.js, up to about 2x.
 
 ### 🐞 Bug fixes
 

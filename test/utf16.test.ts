@@ -14,15 +14,35 @@ const weirdBuf = utils.bytes("15 16 17 18") // Can't automatically detect whethe
 
 describe("UTF-16 encoder chunk boundaries", function () {
   for (const encoding of ["utf16le", "utf16be"]) {
-    it(`${encoding} preserves code units across every split, including empty writes`, function () {
-      const text = "\uFEFF\0日本\uD83D\uDCA9\uD800x\uDC00"
-      const expected = iconv.encode(text, encoding, { addBOM: true })
+    it(`${encoding} gives the same output across every split, including empty writes`, function () {
+      const text = "\uFEFF\0日本\uD83D\uDCA9\uD800x\uDC00\uD800"
+      const expected = iconv.encode("\uFEFF\0日本💩�x��", encoding, { addBOM: true })
+      expect(iconv.encode(text, encoding, { addBOM: true })).toStrictEqual(expected)
       for (let split = 0; split <= text.length; split++) {
         const encoder = iconv.getEncoder(encoding, { addBOM: true })
         const chunks = [encoder.write(text.slice(0, split)), encoder.write(""), encoder.write(text.slice(split))]
         const end = encoder.end()
         if (end) chunks.push(end)
         expect(utils.bytes(chunks.flatMap(chunk => Array.from(chunk!)))).toStrictEqual(expected)
+      }
+    })
+  }
+})
+
+describe("UTF-16 encoder surrogates at every length", function () {
+  // The byte, native and Uint16Array paths must agree with toWellFormed().
+  const units = ["a", "中", "\uD83D", "\uDCA9", "\uD800", "\uDC00", "\uD83D\uDCA9", "\uD83D", "\uD800"]
+  for (const encoding of ["utf-16le", "utf-16be"]) {
+    it(`${encoding} matches String#toWellFormed()`, function () {
+      for (const length of [0, 1, 2, 3, 15, 16, 17, 18, 63, 64, 65, 66, 1000]) {
+        for (let offset = 0; offset < units.length; offset++) {
+          const text = (units.slice(offset).join("") + units.join("").repeat(100)).slice(0, length)
+          const expected = Array.from(text.toWellFormed().split(""), char => {
+            const code = char.charCodeAt(0)
+            return encoding === "utf-16le" ? [code & 0xFF, code >> 8] : [code >> 8, code & 0xFF]
+          }).flat()
+          expect(iconv.encode(text, encoding), JSON.stringify(text)).toStrictEqual(utils.bytes(expected))
+        }
       }
     })
   }
@@ -65,27 +85,34 @@ describe("UTF-16LE encoder", function () {
     expect(hex(iconv.encode(testStr, enc, { addBOM: true }))).toBe(hex(utf16leBOM) + " " + hex(utf16leBuf))
   })
 
-  // NOTE: I'm not sure what the right behavior is here. Node.js keeps all invalid surrogates as-is for
-  // both utf-16le and ucs2 encodings. TextEncoder can't encode utf-16, but when using utf-8, replaces
-  // these with '�'. Leaning towards Node side for now.
-  it("keeps single and invalid surrogates as-is", function () {
-    expect(hex(iconv.encode(" \uD800 \uDE00 \uDE00\uD800 \uD800", enc))).toBe(hex(utils.bytes("2000 00d8 2000 00de 2000 00de 00d8 2000 00d8")))
+  // Like TextEncoder does for UTF-8.
+  it("replaces unpaired surrogates with U+FFFD", function () {
+    expect(hex(iconv.encode(" \uD800 \uDE00 \uDE00\uD800 \uD800", enc))).toBe(hex(utils.bytes("2000 fdff 2000 fdff 2000 fdff fdff 2000 fdff")))
   })
 
-  it("has full 16-bit transparency", function () {
+  it("encodes every non-surrogate BMP code point as its code unit", function () {
     let s = ""
     const arr = []
     for (let i = 0; i < 65536; i++) {
+      if (i >= 0xD800 && i <= 0xDFFF) continue
       s += String.fromCharCode(i)
       arr.push(i & 0xff, i >> 8)
     }
     expect(hex(iconv.encode(s, enc))).toBe(hex(utils.bytes(arr)))
   })
 
-  it("keeps valid surrogate pairs split on a chunk boundary unchanged", function () {
+  it("joins a surrogate pair split on a chunk boundary", function () {
     const encoder = iconv.getEncoder(enc)
-    expect(hex(encoder.write("\uD83D"))).toBe("3d d8")
-    expect(hex(encoder.write("\uDCA9"))).toBe("a9 dc")
+    expect(hex(encoder.write("\uD83D"))).toBe("")
+    expect(hex(encoder.write("\uDCA9"))).toBe("3d d8 a9 dc")
+    expect(encoder.end()).toBe(undefined)
+  })
+
+  it("replaces a trailing high surrogate at end(), then stays usable", function () {
+    const encoder = iconv.getEncoder(enc)
+    expect(hex(encoder.write("a\uD83D"))).toBe("61 00")
+    expect(hex(encoder.end()!)).toBe("fd ff")
+    expect(hex(encoder.write("\uDCA9"))).toBe("fd ff")
     expect(encoder.end()).toBe(undefined)
   })
 })
@@ -190,15 +217,14 @@ describe("UTF-16BE encoder", function () {
     expect(hex(iconv.encode(testStr, enc, { addBOM: true }))).toBe(hex(utf16beBOM) + " " + hex(utf16beBuf))
   })
 
-  // See note in UTF-16LE encoder above; we need to keep them consistent.
-  it("keeps single and invalid surrogates as-is", function () {
-    expect(hex(iconv.encode(" \uD800 \uDE00 \uDE00\uD800 \uD800", enc))).toBe(hex(utils.bytes("0020 d800 0020 de00 0020 de00 d800 0020 d800")))
+  it("replaces unpaired surrogates with U+FFFD", function () {
+    expect(hex(iconv.encode(" \uD800 \uDE00 \uDE00\uD800 \uD800", enc))).toBe(hex(utils.bytes("0020 fffd 0020 fffd 0020 fffd fffd 0020 fffd")))
   })
 
-  it("handles valid surrogate pairs on chunk boundary correctly", function () {
+  it("joins a surrogate pair split on a chunk boundary", function () {
     const encoder = iconv.getEncoder(enc)
-    expect(hex(encoder.write("\uD83D"))).toBe("d8 3d")
-    expect(hex(encoder.write("\uDCA9"))).toBe("dc a9")
+    expect(hex(encoder.write("\uD83D"))).toBe("")
+    expect(hex(encoder.write("\uDCA9"))).toBe("d8 3d dc a9")
     expect(encoder.end()).toBe(undefined)
   })
 })
@@ -345,41 +371,49 @@ describe("UTF-16 decoder", function () {
     expect(iconv.decode(utils.bytes([0x61]), enc)).toBe("�")
   })
 
-  it("uses spaces when there is no BOM to determine encoding", function () {
-    expect(iconv.decode(iconv.encode(sampleStr, encLE), enc)).toBe(sampleStr)
-    expect(iconv.decode(iconv.encode(sampleStr, encBE), enc)).toBe(sampleStr)
+  // https://encoding.spec.whatwg.org/#names-and-labels maps "utf-16" to UTF-16LE.
+  it("uses UTF-16LE without a BOM, whatever the text looks like", function () {
+    for (const text of [sampleStr, testStr, "　一倀", "䄀䈀一"]) {
+      expect(iconv.decode(iconv.encode(text, encLE), enc)).toBe(text)
+    }
+    const beBytes = iconv.encode(sampleStr, encBE)
+    expect(iconv.decode(beBytes, enc)).toBe(iconv.decode(beBytes, encLE))
   })
 
-  it("uses UTF-16LE if no BOM and heuristics failed", function () {
-    expect(iconv.decode(weirdBuf, enc)).toBe(iconv.decode(weirdBuf, encLE))
+  it("prefers the BOM over the default encoding", function () {
+    for (const [encoding, defaultEncoding] of [[encLE, encBE], [encBE, encLE]] as const) {
+      expect(iconv.decode(iconv.encode("a中", encoding, { addBOM: true }), enc, { defaultEncoding })).toBe("a中")
+    }
   })
 
   it("can be given a different default encoding", function () {
     expect(iconv.decode(weirdBuf, enc, { defaultEncoding: encBE })).toBe(iconv.decode(weirdBuf, encBE))
   })
 
-  it("keeps decoding chunks fed after the endianness was detected", function () {
-    const d = iconv.getDecoder(enc)
-    let res = d.write(utf16leBuf) // 16 bytes -> triggers detection, sets the inner decoder.
-    res += d.write(utf16leBuf) // Subsequent chunk: inner decoder already chosen.
-    res += d.end() || ""
-    expect(res).toBe(testStr + testStr)
-  })
-
-  it("uses only the first 100 code units for the space heuristic", function () {
-    for (const [encoding, opposite] of [[encLE, encBE], [encBE, encLE]] as const) {
-      const input = utils.concatBufs([
-        iconv.encode("a".repeat(100), encoding),
-        iconv.encode("b".repeat(150), opposite)
-      ])
-      const expected = iconv.decode(input, encoding)
-      expect(iconv.decode(input, enc)).toBe(expected)
-      for (const split of [1, 15]) {
-        const decoder = iconv.getDecoder(enc)
-        const result = decoder.write(input.subarray(0, split)) + decoder.write(input.subarray(split)) + (decoder.end() || "")
-        expect(result).toBe(expected)
+  it("gives the same output across every pair of split points", function () {
+    for (const encoding of [encLE, encBE]) {
+      const input = iconv.encode("a中💩", encoding, { addBOM: true })
+      for (let i = 0; i <= input.length; i++) {
+        for (let j = i; j <= input.length; j++) {
+          const decoder = iconv.getDecoder(enc)
+          const res = decoder.write(input.subarray(0, i)) + decoder.write(input.subarray(i, j)) +
+            decoder.write(input.subarray(j)) + (decoder.end() || "")
+          expect(res, `${encoding}, splits ${i}, ${j}`).toBe("a中💩")
+        }
       }
     }
+  })
+
+  it("returns text as soon as it has two bytes", function () {
+    const decoder = iconv.getDecoder(enc)
+    expect(decoder.write(utils.bytes([0x61]))).toBe("")
+    expect(decoder.write(utils.bytes([]))).toBe("")
+    expect(decoder.write(utils.bytes([0x00]))).toBe("a")
+    expect(decoder.end()).toBeUndefined()
+  })
+
+  it("rejects a single byte in fatal mode", function () {
+    expect(() => iconv.decode(utils.bytes([0x61]), enc, { fatal: true })).toThrow(TypeError)
   })
 })
 
@@ -445,7 +479,11 @@ describe("UTF-16 decoder fast path and fallback", function () {
   // Well-formed text, lone surrogates, a split pair and a lone lead surrogate at the end.
   const text = "a﻿\0日💩b\uDC00c\uD800d😻e\uD83D"
   for (const encoding of ["utf-16le", "utf-16be"]) {
-    const bytes = iconv.encode(text, encoding)
+    // Built by hand: the encoder would replace the lone surrogates.
+    const bytes = utils.bytes(text.split("").flatMap(char => {
+      const code = char.charCodeAt(0)
+      return encoding === "utf-16le" ? [code & 0xFF, code >> 8] : [code >> 8, code & 0xFF]
+    }))
     const expected = new TextDecoder(encoding, { ignoreBOM: true }).decode(bytes)
 
     it(`${encoding} matches TextDecoder across every pair of split points`, function () {
@@ -481,4 +519,32 @@ describe("UTF-16 decoder fast path and fallback", function () {
       expect(backing).toStrictEqual(snapshot)
     })
   }
+})
+
+describe("UTF-16 decoder reuse across calls", function () {
+  for (const encoding of ["utf-16le", "utf-16be"]) {
+    it(`${encoding} keeps no state between decoders`, function () {
+      const lead = encoding === "utf-16le" ? [0x3D, 0xD8] : [0xD8, 0x3D]
+      const trail = encoding === "utf-16le" ? [0xA9, 0xDC] : [0xDC, 0xA9]
+      const letter = encoding === "utf-16le" ? [0x61, 0] : [0, 0x61]
+      for (const fatal of [false, true]) {
+        const first = iconv.getDecoder(encoding, { fatal })
+        const second = iconv.getDecoder(encoding, { fatal })
+        expect(first.write(utils.bytes([...letter, ...lead]))).toBe("a")
+        expect(second.write(utils.bytes(letter))).toBe("a")
+        expect(first.write(utils.bytes(trail))).toBe("\uD83D\uDCA9")
+        expect(second.end()).toBeUndefined()
+      }
+      expect(() => iconv.decode(utils.bytes([...trail, ...letter]), encoding, { fatal: true })).toThrow(TypeError)
+      expect(iconv.decode(utils.bytes(letter), encoding, { fatal: true })).toBe("a")
+    })
+  }
+
+  it("decodes more input than one TextDecoder is used for", function () {
+    const bytes = new Uint8Array(0x900000).fill(0x20)
+    for (let i = 0; i < 2; i++) {
+      expect(iconv.decode(bytes, "utf-16le") === "\u2020".repeat(bytes.length / 2)).toBe(true)
+    }
+    expect(iconv.decode(utils.bytes([0x61, 0]), "utf-16le")).toBe("a")
+  })
 })

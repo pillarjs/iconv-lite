@@ -1,20 +1,15 @@
 import type { Backend, WebIconv, EncodeOptions, DecodeOptions, DecoderStream } from "../lib/iconv.js"
+import { TextEncoderWithHandler, isUnicodeScalar } from "../lib/encoding-handler.js"
+
 // == UTF16-LE / UTF16-BE codecs ===============================================
-//
-// Decoding follows the WHATWG-standard TextDecoder (available in both Node and browsers), so it
-// conforms to the Encoding Standard's "shared UTF-16 decoder": invalid input (lone/unpaired
-// surrogates, a trailing odd byte) is replaced with U+FFFD ('�'). This also makes the Node and Web
-// backends behave identically, so the decoder no longer depends on the backend.
-//
-// Note: the Encoding Standard defines no UTF-16 *encoder* (only UTF-8), so the encoders below are an
-// iconv-lite extension; they pass lone surrogates through. Node uses native UTF-16 encoding;
-// other backends use the code-unit loops below and convert the final bytes to their result type.
+// Decoding follows https://encoding.spec.whatwg.org/#shared-utf-16-decoder
+// The standard defines no UTF-16 encoder; ours replaces lone surrogates with U+FFFD, as TextEncoder does.
 
 // == UTF16-LE codec. ==========================================================
 
 class Utf16LECodec {
   createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>) {
-    return new Utf16LEEncoder(iconv.backend)
+    return createEncoder(true, options, iconv)
   }
 
   createDecoder (options: DecodeOptions | undefined, iconv: WebIconv) {
@@ -28,7 +23,7 @@ class Utf16LECodec {
 
 class Utf16BECodec {
   createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>) {
-    return new Utf16BEEncoder(iconv.backend)
+    return createEncoder(false, options, iconv)
   }
 
   createDecoder (options: DecodeOptions | undefined, iconv: WebIconv) {
@@ -38,63 +33,75 @@ class Utf16BECodec {
   get bomAware () { return true }
 }
 
-// == Encoders =================================================================
+// == Encoder (shared between LE and BE) =======================================
 
-class Utf16LEEncoder<Bytes extends Uint8Array> {
+function createEncoder<Bytes extends Uint8Array> (isLE: boolean, options: EncodeOptions | undefined, iconv: WebIconv<Bytes>) {
+  const encoder = new Utf16EndianEncoder(iconv.backend, isLE)
+  return typeof options?.invalidCharHandler === "function"
+    ? new TextEncoderWithHandler(encoder, iconv.backend, options.invalidCharHandler, isLE ? "utf16le" : "utf16be", isUnicodeScalar, "\uFFFD")
+    : encoder
+}
+
+// For shorter text, creating a Uint16Array view costs more than it saves.
+const UNIT_VIEW_MIN_LENGTH = 65
+
+class Utf16EndianEncoder<Bytes extends Uint8Array> {
   declare backend: Backend<Bytes>
+  declare isLE: boolean
+  declare highSurrogate: string
 
-  constructor (backend: Backend<Bytes>) {
+  constructor (backend: Backend<Bytes>, isLE: boolean) {
     this.backend = backend
+    this.isLE = isLE
+    this.highSurrogate = ""
   }
 
   write (str: string) {
-    if (this.backend.encodeUtf16) return this.backend.encodeUtf16(str, false)
-    // On little-endian platforms (assumed throughout this lib) a Uint16Array view writes the
-    // code units in the correct byte order directly.
-    const bytes = new Uint8Array(str.length * 2)
-    const chars = new Uint16Array(bytes.buffer, 0, str.length)
-    for (let i = 0; i < str.length; i++) {
-      chars[i] = str.charCodeAt(i)
+    if (this.highSurrogate) {
+      str = this.highSurrogate + str
+      this.highSurrogate = ""
+    }
+    if ((str.charCodeAt(str.length - 1) & 0xFC00) === 0xD800) {
+      this.highSurrogate = str[str.length - 1]
+      str = str.slice(0, -1)
+    }
+    str = str.toWellFormed()
+
+    if (this.backend.encodeUtf16) return this.backend.encodeUtf16(str, !this.isLE)
+    const length = str.length
+    const isLE = this.isLE
+    const bytes = this.backend.allocBytes(length * 2)
+    if (length < UNIT_VIEW_MIN_LENGTH) {
+      for (let i = 0, pos = 0; i < length; i++, pos += 2) {
+        const char = str.charCodeAt(i)
+        bytes[isLE ? pos : pos + 1] = char
+        bytes[isLE ? pos + 1 : pos] = char >> 8
+      }
+    } else {
+      // Assumes a little-endian platform.
+      const chars = new Uint16Array(bytes.buffer, bytes.byteOffset, length)
+      if (isLE) {
+        for (let i = 0; i < length; i++) chars[i] = str.charCodeAt(i)
+      } else {
+        for (let i = 0; i < length; i++) {
+          const char = str.charCodeAt(i)
+          chars[i] = (char << 8) | (char >> 8)
+        }
+      }
     }
     return this.backend.bytesToResult(bytes, bytes.length)
   }
 
-  end (): undefined {}
-}
-
-class Utf16BEEncoder<Bytes extends Uint8Array> {
-  declare backend: Backend<Bytes>
-
-  constructor (backend: Backend<Bytes>) {
-    this.backend = backend
+  end () {
+    if (!this.highSurrogate) return
+    this.highSurrogate = ""
+    return this.write("\uFFFD")
   }
-
-  write (str: string) {
-    if (this.backend.encodeUtf16) return this.backend.encodeUtf16(str, true)
-    const bytes = new Uint8Array(str.length * 2)
-    let pos = 0
-    for (let i = 0; i < str.length; i++) {
-      const char = str.charCodeAt(i)
-      bytes[pos++] = char >> 8
-      bytes[pos++] = char & 0xff
-    }
-    return this.backend.bytesToResult(bytes, pos)
-  }
-
-  end (): undefined {}
 }
 
 // == Decoder (shared between LE and BE) =======================================
-// Built on the WHATWG TextDecoder, which implements the Encoding Standard's shared UTF-16 decoder.
-// Streaming (chunk boundaries, split code units and split surrogate pairs) and U+FFFD replacement
-// of invalid input are handled by TextDecoder itself.
-// `ignoreBOM: true` leaves BOM stripping to iconv-lite's BOM handling (these codecs are bomAware).
-//
-// Backends with native UTF-16 decoding (Node) take a fast path when no bytes are pending and the
-// chunk holds whole code units. A well-formed result is exactly what TextDecoder would return. In
-// non-fatal mode, lone surrogates are replaced with U+FFFD as TextDecoder does, except a lead
-// surrogate at the end of the chunk, which TextDecoder holds back to pair with the next chunk.
-// Everything else goes through TextDecoder, which is only created when first needed.
+// TextDecoder handles errors and split input; `ignoreBOM` leaves the BOM to iconv-lite's own handling.
+// The fast paths need whole code units and nothing pending.
 
 class Utf16EndianDecoder {
   declare label: string
@@ -110,8 +117,6 @@ class Utf16EndianDecoder {
   constructor (label: string, options: DecodeOptions | undefined, backend: Backend) {
     this.label = label
     this.bigEndian = label === "utf-16be"
-    // Opt-in WHATWG "fatal" mode: throw on invalid input instead of replacing with U+FFFD.
-    // Default (fatal: false) matches TextDecoder's default and iconv-lite's lenient behavior.
     this.fatal = !!(options && options.fatal)
     this.backend = backend
     this.decoder = null
@@ -120,7 +125,12 @@ class Utf16EndianDecoder {
   }
 
   write (buf: Uint8Array): string {
-    if (this.clean && (buf.length & 1) === 0 && this.backend.decodeUtf16) {
+    if (this.clean && (buf.length & 1) === 0) {
+      if (!this.backend.decodeUtf16) {
+        const last = buf[buf.length - (this.bigEndian ? 2 : 1)]
+        // Only a trailing lead surrogate has to wait for the next chunk.
+        return (last & 0xFC) === 0xD8 ? this.#decodeStream(buf) : decodeComplete(buf, this.bigEndian, this.fatal)
+      }
       const str = this.backend.decodeUtf16(buf, this.bigEndian)
       if (str.isWellFormed()) return str
       if (!this.fatal) {
@@ -145,8 +155,7 @@ class Utf16EndianDecoder {
       throw e
     }
     this.odd ^= buf.length & 1
-    // With an even byte count the chunk ends on a code unit boundary, so its last unit is the
-    // stream's last one: TextDecoder only holds it back if it is a lead surrogate.
+    // After whole code units, TextDecoder only holds back a lead surrogate.
     if (this.odd === 0 && buf.length >= 2) {
       const last = this.bigEndian ? buf[buf.length - 2] : buf[buf.length - 1]
       this.clean = (last & 0xFC) !== 0xD8
@@ -163,14 +172,26 @@ class Utf16EndianDecoder {
   }
 }
 
-// == UTF-16 codec =============================================================
-// iconv-lite extension (NOT WHATWG: the Encoding Standard maps the "utf-16" label straight to
-// UTF-16LE). The decoder chooses automatically from UTF-16LE and UTF-16BE using the BOM and a
-// space-based heuristic, defaulting to UTF-16LE (prevalent and the default in Node).
-// http://en.wikipedia.org/wiki/UTF-16 and http://encoding.spec.whatwg.org/#utf-16le
-// Decoder default can be changed: iconv.decode(buf, 'utf16', {defaultEncoding: 'utf-16be'});
+// Safari's TextDecoder fails after 2 GiB of input: https://github.com/rustwasm/wasm-bindgen/issues/4471
+const SHARED_DECODER_MAX_BYTES = 0x1000000
+const sharedDecoders: TextDecoder[] = []
+let sharedDecoderBytes = 0
 
-// Encoder uses UTF-16LE and prepends BOM (which can be overridden with addBOM: false).
+// Reuses one TextDecoder per mode: creating it costs more than decoding short text.
+function decodeComplete (buf: Uint8Array, bigEndian: boolean, fatal: boolean) {
+  sharedDecoderBytes += buf.length
+  if (sharedDecoderBytes > SHARED_DECODER_MAX_BYTES) {
+    sharedDecoders.length = 0
+    sharedDecoderBytes = buf.length
+  }
+  const index = (bigEndian ? 2 : 0) + (fatal ? 1 : 0)
+  const decoder = sharedDecoders[index] ??= new TextDecoder(bigEndian ? "utf-16be" : "utf-16le", { ignoreBOM: true, fatal })
+  return decoder.decode(buf)
+}
+
+// == UTF-16 codec =============================================================
+// UTF-16LE, unless a BOM says otherwise: https://encoding.spec.whatwg.org/#decode
+// The encoder is an iconv-lite extension: UTF-16LE with a BOM unless `addBOM` is false.
 
 class Utf16Codec {
   createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>) {
@@ -185,89 +206,45 @@ class Utf16Codec {
 
 class Utf16Decoder {
   declare decoder: DecoderStream | null
-  declare initialBufs: Uint8Array[]
-  declare initialBufsLen: number
+  // The only byte received so far, or -1.
+  declare firstByte: number
   declare options: DecodeOptions
   declare iconv: WebIconv
 
   constructor (options: DecodeOptions | undefined, iconv: WebIconv) {
     this.decoder = null
-    this.initialBufs = []
-    this.initialBufsLen = 0
-
+    this.firstByte = -1
     this.options = options || {}
     this.iconv = iconv
   }
 
   write (buf: Uint8Array) {
-    if (!this.decoder) {
-      if (buf.length === 0) return ""
-      // Codec is not chosen yet. Accumulate initial bytes.
-      this.initialBufsLen += buf.length
-      // Own bytes retained after write(); the chunk that triggers detection is consumed now.
-      this.initialBufs.push(this.initialBufsLen < 16 ? new Uint8Array(buf) : buf)
-
-      // We need more bytes to use space heuristic (see below)
-      if (this.initialBufsLen < 16) {
-        return ""
-      }
-
-      // We have enough bytes -> detect endianness.
-      return this._detectEndiannessAndSetDecoder()
+    if (this.decoder) return this.decoder.write(buf)
+    if (buf.length === 0) return ""
+    if (this.firstByte !== -1) {
+      const joined = new Uint8Array(buf.length + 1)
+      joined[0] = this.firstByte
+      joined.set(buf, 1)
+      buf = joined
+    } else if (buf.length === 1) {
+      this.firstByte = buf[0]
+      return ""
     }
-
+    this.decoder = this.iconv.getDecoder(detectEncoding(buf, this.options.defaultEncoding), this.options)
     return this.decoder.write(buf)
   }
 
   end () {
-    if (!this.decoder) {
-      return this._detectEndiannessAndSetDecoder() + (this.decoder!.end() || "")
-    }
-    return this.decoder!.end()
-  }
-
-  _detectEndiannessAndSetDecoder () {
-    const encoding = detectEncoding(this.initialBufs, this.options.defaultEncoding)
-    this.decoder = this.iconv.getDecoder(encoding, this.options)
-
-    const resStr = this.initialBufs.reduce((a, b) => a + this.decoder!.write(b), "")
-    this.initialBufs.length = this.initialBufsLen = 0
-    return resStr
+    if (this.decoder) return this.decoder.end()
+    this.decoder = this.iconv.getDecoder(this.options.defaultEncoding || "utf-16le", this.options)
+    const res = this.firstByte === -1 ? "" : this.decoder.write(Uint8Array.of(this.firstByte))
+    return res + (this.decoder.end() || "")
   }
 }
 
-function detectEncoding (bufs: Uint8Array[], defaultEncoding: string | number | undefined) {
-  const b = []
-  let charsProcessed = 0
-  let asciiCharsLE = 0; let asciiCharsBE = 0 // Number of ASCII chars when decoded as LE or BE.
-
-  for (let i = 0; i < bufs.length && charsProcessed < 100; i++) {
-    const buf = bufs[i]
-    for (let j = 0; j < buf.length && charsProcessed < 100; j++) {
-      b.push(buf[j])
-      if (b.length === 2) {
-        if (charsProcessed === 0) {
-          // Check BOM first.
-          if (b[0] === 0xFF && b[1] === 0xFE) return "utf-16le"
-          if (b[0] === 0xFE && b[1] === 0xFF) return "utf-16be"
-        }
-
-        if (b[0] === 0 && b[1] !== 0) asciiCharsBE++
-        if (b[0] !== 0 && b[1] === 0) asciiCharsLE++
-
-        b.length = 0
-        charsProcessed++
-      }
-    }
-  }
-
-  // Make decisions.
-  // Most of the time, the content has ASCII chars (U+00**), but the opposite (U+**00) is uncommon.
-  // So, we count ASCII as if it was LE or BE, and decide from that.
-  if (asciiCharsBE > asciiCharsLE) return "utf-16be"
-  if (asciiCharsBE < asciiCharsLE) return "utf-16le"
-
-  // Couldn't decide (likely all zeros or not enough data).
+function detectEncoding (buf: Uint8Array, defaultEncoding: string | number | undefined) {
+  if (buf[0] === 0xFF && buf[1] === 0xFE) return "utf-16le"
+  if (buf[0] === 0xFE && buf[1] === 0xFF) return "utf-16be"
   return defaultEncoding || "utf-16le"
 }
 

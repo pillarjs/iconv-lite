@@ -2,11 +2,14 @@
 import type { Backend } from "../lib/iconv.js"
 import { isAscii } from "node:buffer"
 
+// Up to this length, writing the bytes here is faster than a native call.
+const SHORT_UTF16_LENGTH = 16
 const fillBytes = Uint8Array.prototype.fill as (this: Buffer, value: number) => Buffer
 
 export default {
   isAscii,
   encodeUtf16 (str, bigEndian) {
+    if (str.length <= SHORT_UTF16_LENGTH) return encodeShortUtf16(str, bigEndian)
     const bytes = Buffer.from(str, "utf16le")
     return bigEndian ? bytes.swap16() : bytes
   },
@@ -71,3 +74,14 @@ export default {
   }
 
 } satisfies Backend<Buffer>
+
+function encodeShortUtf16 (str: string, bigEndian: boolean) {
+  const bytes = Buffer.alloc(str.length * 2)
+  const low = bigEndian ? 1 : 0
+  for (let i = 0; i < str.length; i++) {
+    const char = str.charCodeAt(i)
+    bytes[i * 2 + low] = char
+    bytes[i * 2 + 1 - low] = char >> 8
+  }
+  return bytes
+}

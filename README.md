@@ -128,8 +128,8 @@ text, including multicharacter Big5 mappings. Indices refer to the original inpu
 not the replacement text.
 
 The handler covers unmappable characters in single-byte and multibyte encodings,
-unpaired surrogates in UTF-8 and UTF-32, and characters above U+00FF in `binary`.
-UTF-16, CESU-8, and UTF-7 preserve UTF-16 code units, including unpaired surrogates,
+unpaired surrogates in UTF-8, UTF-16 and UTF-32, and characters above U+00FF in `binary`.
+CESU-8 and UTF-7 preserve UTF-16 code units, including unpaired surrogates,
 so they do not invoke the handler. `hex` and `base64` reject this option because
 they convert byte representations rather than text. Omitting the handler keeps
 the existing encoding behavior.
@@ -337,15 +337,14 @@ Note: your results may vary, so please always check on your hardware.
 
 ## UTF-16 Encodings
 
-This library supports UTF-16LE, UTF-16BE and UTF-16 encodings. First two are straightforward, but UTF-16 is trying to be
-smart about endianness in the following ways:
- * Decoding: uses BOM and 'spaces heuristic' to determine input endianness. Default is UTF-16LE, but can be 
-   overridden with `defaultEncoding: 'utf-16be'` option. Strips BOM unless `stripBOM: false`.
+This library supports UTF-16LE, UTF-16BE and UTF-16 encodings. The first two use a fixed byte order. UTF-16 works as follows:
+ * Decoding: uses the BOM to determine the byte order. Without a BOM it is UTF-16LE, as in the Encoding Standard, or
+   the `defaultEncoding` option, such as `defaultEncoding: 'utf-16be'`. Strips BOM unless `stripBOM: false`.
  * Encoding: uses UTF-16LE and writes BOM by default. Use `addBOM: false` to override.
 
 ## UTF-32 Encodings
 
-This library supports UTF-32LE, UTF-32BE and UTF-32 encodings. Like the UTF-16 encoding above, UTF-32 defaults to UTF-32LE, but uses BOM and 'spaces heuristics' to determine input endianness. 
+This library supports UTF-32LE, UTF-32BE and UTF-32 encodings. UTF-32 defaults to UTF-32LE, but uses the BOM, or a 'spaces heuristic' without one, to determine input endianness. 
  * The default of UTF-32LE can be overridden with the `defaultEncoding: 'utf-32be'` option. Strips BOM unless `stripBOM: false`.
  * Encoding: uses UTF-32LE and writes BOM by default. Use `addBOM: false` to override. (`defaultEncoding: 'utf-32be'` can also be used here to change encoding.)
  * Decoding is strict (per the Unicode Standard): a code unit that is a surrogate code point (U+D800–U+DFFF), is above U+10FFFF, or is a truncated trailing code unit is replaced with �. Pass `{ fatal: true }` to throw on such input instead.
