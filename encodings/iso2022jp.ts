@@ -1,7 +1,7 @@
 import type { Backend, WebIconv, EncodeOptions, DecodeOptions } from "../lib/iconv.js"
 import { getJis0208 } from "./jis.js"
 import { getDefaultCharByte, TextEncoderWithHandler } from "../lib/encoding-handler.js"
-import { getDefaultCharUnicode, replaceDecodeErrors, getUnits } from "../lib/decoding.js"
+import { getDefaultCharUnicode, replaceDecodeErrors, asciiPrefixLength, getUnits, NATIVE_ASCII_MIN_BYTES } from "../lib/decoding.js"
 
 /**
  * ISO-2022-JP codec following the WHATWG Encoding Standard.
@@ -184,6 +184,12 @@ class Iso2022JpEncoder<Bytes extends Uint8Array> {
   }
 }
 
+// Whether the ASCII state decodes every byte to itself. Checking the first byte alone rules out most Japanese text.
+function isPlainAscii (bytes: Uint8Array) {
+  return bytes[0] !== ESC && !Array.isArray(bytes) && !bytes.includes(ESC) && !bytes.includes(0x0E) && !bytes.includes(0x0F) &&
+    asciiPrefixLength(bytes) === bytes.length
+}
+
 /**
  * ISO-2022-JP decoder: the WHATWG algorithm, one byte at a time. All state lives on the instance,
  * so escape sequences and double-byte characters may be split across chunks. Errors are replaced
@@ -344,12 +350,37 @@ class Iso2022JpDecoder {
   }
 
   write (buf: Uint8Array) {
+    if (this.state === ASCII && buf.length >= NATIVE_ASCII_MIN_BYTES && isPlainAscii(buf)) {
+      this.output = false
+      return this.backend.decodeBytes(buf, "ascii")
+    }
     this.#errors = this.#replacement === "\uFFFD" ? undefined : []
     // Each byte yields at most one code unit, plus up to two for an escape sequence that turns out
     // to be invalid (U+FFFD and its re-read lead byte).
     const out = getUnits(this.backend, buf.length + 2)
+    const decodeTable = this.decodeTable
     let pos = 0
     for (let index = 0; index < buf.length; index++) {
+      // Runs of valid characters need no state; the first other byte takes the path below.
+      const start = index
+      if (this.state === LEAD) {
+        for (; index + 1 < buf.length; index += 2) {
+          const row = buf[index] - 0x21
+          const cell = buf[index + 1] - 0x21
+          if ((row >>> 0) > 93 || (cell >>> 0) > 93) break
+          const code = decodeTable[row * 94 + cell]
+          if (code === 0) break
+          out[pos++] = code
+        }
+      } else if (this.state === ASCII) {
+        for (; index < buf.length; index++) {
+          const byte = buf[index]
+          if (byte >= 0x80 || byte === ESC || (byte & 0xFE) === 0x0E) break
+          out[pos++] = byte
+        }
+      }
+      if (index > start) this.output = false
+      if (index === buf.length) break
       pos = this._decodeByte(buf[index], out, pos)
       if (this.reprocess) {
         this.reprocess = false
