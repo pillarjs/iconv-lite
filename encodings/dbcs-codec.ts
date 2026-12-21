@@ -1,6 +1,7 @@
 import type { Backend, WebIconv, EncodeOptions, DecodeOptions } from "../lib/iconv.js"
 import { EncodingHandler, EncodingBuffer, getDefaultCharByte } from "../lib/encoding-handler.js"
 import { getDefaultCharUnicode, replaceDecodeErrors, asciiPrefixLength, getUnits, NATIVE_ASCII_MIN_BYTES } from "../lib/decoding.js"
+import { encodeAscii } from "../lib/encoding.js"
 import { forEachVlqRun } from "./vlq-runs.js"
 
 // Multibyte codec. In this scheme, a character is represented by 1 or more bytes.
@@ -454,9 +455,10 @@ class DBCSEncoder<Bytes extends Uint8Array> {
   }
 
   write (str: string): Bytes {
-    if (str.length >= 64 && this.asciiCompatible && this.leadSurrogate === -1 && this.seqObj === undefined) {
-      const nonAscii = str.search(/[\u0080-\uFFFF]/)
-      if (nonAscii === -1) return this.backend.encodeString(str, "utf8")
+    if (this.asciiCompatible && this.leadSurrogate === -1 && this.seqObj === undefined) {
+      const ascii = encodeAscii(this.backend, str)
+      if (ascii) return ascii
+      const nonAscii = str.length > 64 ? str.search(/[\u0080-\uFFFF]/) : 0
       if (nonAscii >= 64) {
         const prefix = this.backend.encodeString(str.slice(0, nonAscii), "utf8")
         return this.backend.concatByteResults([prefix, this.write(str.slice(nonAscii))])
@@ -464,7 +466,8 @@ class DBCSEncoder<Bytes extends Uint8Array> {
     }
     // A pending surrogate or sequence prefix may emit output before the new input.
     const pendingChars = (this.leadSurrogate === -1 ? 0 : 1) + (this.seqObj === undefined ? 0 : this.maxSeqLength)
-    const newBuf = this.backend.allocBytes((str.length + pendingChars) * (this.gb18030 ? 4 : 3))
+    const maxLength = (str.length + pendingChars) * (this.gb18030 ? 4 : 3)
+    const newBuf = this.backend.allocScratch?.(maxLength) ?? this.backend.allocBytes(maxLength)
     let leadSurrogate = this.leadSurrogate
     let seqObj = this.seqObj
     let nextChar = -1
