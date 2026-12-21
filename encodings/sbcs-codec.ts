@@ -1,15 +1,13 @@
 import type { Backend, WebIconv, EncodeOptions, DecodeOptions } from "../lib/iconv.js"
 import { EncodingHandler, EncodingBuffer, getDefaultCharByte } from "../lib/encoding-handler.js"
 import { getDefaultCharUnicode, asciiPrefixLength, getUnits, NATIVE_ASCII_MIN_BYTES } from "../lib/decoding.js"
-import { encodeAscii } from "../lib/encoding.js"
+import { encodeAscii, NATIVE_UNITS_LENGTH } from "../lib/encoding.js"
 
 interface SBCSOptions { encodingName: string, type?: string, chars: string }
 
 // Shorter strings are cheaper to encode in the table loop than to scan first.
 const ASCII_RUN_LENGTH = 64
 const NON_ASCII = /[\u0080-\uFFFF]/
-// Shorter strings are cheaper to read with charCodeAt() than natively.
-const NATIVE_UNITS_LENGTH = 256
 
 // Flags above the byte in `encodeBuf`, so one comparison finds every special character.
 const UNMAPPED = 0x100
