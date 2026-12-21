@@ -1,7 +1,7 @@
 import type { Backend, WebIconv, EncodeOptions, DecodeOptions } from "../lib/iconv.js"
 import { EncodingHandler, EncodingBuffer, getDefaultCharByte } from "../lib/encoding-handler.js"
 import { getDefaultCharUnicode, replaceDecodeErrors, asciiPrefixLength, getUnits, NATIVE_ASCII_MIN_BYTES } from "../lib/decoding.js"
-import { encodeAscii } from "../lib/encoding.js"
+import { encodeAscii, writeCodes, NATIVE_UNITS_LENGTH } from "../lib/encoding.js"
 import { forEachVlqRun } from "./vlq-runs.js"
 
 // Multibyte codec. In this scheme, a character is represented by 1 or more bytes.
@@ -473,19 +473,49 @@ class DBCSEncoder<Bytes extends Uint8Array> {
     let nextChar = -1
     let i = 0; let j = 0
     const encodeSimple = this.encodeSimple
+    const native = str.length >= NATIVE_UNITS_LENGTH && this.backend.readUnits !== undefined
+    let units: Uint16Array | undefined
+    let unitsStart = 0
+    let unitsEnd = 0
 
     while (true) {
-      if (nextChar === -1 && leadSurrogate === -1 && seqObj === undefined) {
-        // Characters with a 1-2 byte code need no state; the first other one takes the path below.
-        for (; i < str.length; i++) {
-          const code = encodeSimple[str.charCodeAt(i)]
-          if (code === 0) break
-          if (code < 0x100) {
-            newBuf[j++] = code
+      // Characters with a 1-2 byte code need no state; the first other one takes the path below.
+      // Checking the next one first keeps runs of other characters fast.
+      if (nextChar === -1 && leadSurrogate === -1 && seqObj === undefined && encodeSimple[str.charCodeAt(i) | 0] !== 0) {
+        while (i < str.length) {
+          let end = str.length
+          if (native) {
+            if (i >= unitsEnd) {
+              units = this.backend.readUnits!(str, i)
+              unitsStart = i
+              unitsEnd = Math.min(end, i + units.length)
+            }
+            end = unitsEnd
+            for (; i + 3 < end; i += 4) {
+              const a = encodeSimple[units![i - unitsStart]]
+              const b = encodeSimple[units![i + 1 - unitsStart]]
+              const c = encodeSimple[units![i + 2 - unitsStart]]
+              const d = encodeSimple[units![i + 3 - unitsStart]]
+              if (a === 0 || b === 0 || c === 0 || d === 0) break
+              j = writeCodes(newBuf, j, a, b, c, d)
+            }
           } else {
-            newBuf[j++] = code >> 8
-            newBuf[j++] = code & 0xFF
+            for (; i + 3 < end; i += 4) {
+              const a = encodeSimple[str.charCodeAt(i)]
+              const b = encodeSimple[str.charCodeAt(i + 1)]
+              const c = encodeSimple[str.charCodeAt(i + 2)]
+              const d = encodeSimple[str.charCodeAt(i + 3)]
+              if (a === 0 || b === 0 || c === 0 || d === 0) break
+              j = writeCodes(newBuf, j, a, b, c, d)
+            }
           }
+          for (; i < end; i++) {
+            const code = encodeSimple[str.charCodeAt(i)]
+            if (code === 0) break
+            if (code > 0xFF) newBuf[j++] = code >> 8
+            newBuf[j++] = code
+          }
+          if (i < end) break
         }
       }
 

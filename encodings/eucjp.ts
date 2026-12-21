@@ -1,7 +1,7 @@
 import type { Backend, WebIconv, EncodeOptions, DecodeOptions } from "../lib/iconv.js"
 import { getDefaultCharByte, TextEncoderWithHandler } from "../lib/encoding-handler.js"
 import { getDefaultCharUnicode, replaceDecodeErrors, asciiPrefixLength, getUnits, NATIVE_ASCII_MIN_BYTES } from "../lib/decoding.js"
-import { encodeAscii } from "../lib/encoding.js"
+import { encodeAscii, writeCodes } from "../lib/encoding.js"
 import { getJis0208, getJis0212 } from "./jis.js"
 
 type EncodeTable = Uint16Array[]
@@ -16,6 +16,8 @@ function getEncodeTable () {
     if (table[page] === empty) table[page] = new Uint16Array(256)
     table[page][code & 0xFF] = value
   }
+  // U+0000 stays 0, like unmapped characters: the encoder checks for ASCII first.
+  for (let code = 1; code < 0x80; code++) set(code, code)
   // The encoder uses only index jis0208, its first pointer for duplicates.
   // https://encoding.spec.whatwg.org/#euc-jp-encoder
   const jis0208 = getJis0208()
@@ -32,6 +34,10 @@ function getEncodeTable () {
   set(0x2212, 0xA1DD)
   encodeTable = table
   return table
+}
+
+function encodeUnit (table: EncodeTable, code: number) {
+  return table[code >>> 8][code & 0xFF]
 }
 
 class EucJpCodec {
@@ -87,23 +93,34 @@ class EucJpEncoder<Bytes extends Uint8Array> {
       const first = str.charCodeAt(0)
       if (first >= 0xDC00 && first <= 0xDFFF) start = 1
     }
-    for (let i = start; i < str.length; i++) {
-      const code = str.charCodeAt(i)
-      if (code < 0x80) { bytes[pos++] = code; continue }
-      const mapped = table[code >>> 8][code & 0xFF]
-      if (mapped === 0) {
-        // Only unmapped characters can be surrogates. Keep their state handling
-        // out of the common mapped-character path, replacing a pair just once.
-        if (code >= 0xD800 && code <= 0xDBFF) {
-          if (i + 1 === str.length) { this.#lead = true; break }
-          const next = str.charCodeAt(i + 1)
-          if (next >= 0xDC00 && next <= 0xDFFF) i++
-        }
-        bytes[pos++] = replacement
-        continue
+    let i = start
+    while (i < str.length) {
+      for (; i + 3 < str.length; i += 4) {
+        const a = encodeUnit(table, str.charCodeAt(i))
+        const b = encodeUnit(table, str.charCodeAt(i + 1))
+        const c = encodeUnit(table, str.charCodeAt(i + 2))
+        const d = encodeUnit(table, str.charCodeAt(i + 3))
+        if (a === 0 || b === 0 || c === 0 || d === 0) break
+        pos = writeCodes(bytes, pos, a, b, c, d)
       }
-      if (mapped > 0xFF) bytes[pos++] = mapped >>> 8
-      bytes[pos++] = mapped
+      for (const stop = Math.min(i + 4, str.length); i < stop; i++) {
+        const code = str.charCodeAt(i)
+        if (code < 0x80) { bytes[pos++] = code; continue }
+        const mapped = table[code >>> 8][code & 0xFF]
+        if (mapped === 0) {
+          // Only unmapped characters can be surrogates. Keep their state handling
+          // out of the common mapped-character path, replacing a pair just once.
+          if (code >= 0xD800 && code <= 0xDBFF) {
+            if (i + 1 === str.length) { this.#lead = true; continue }
+            const next = str.charCodeAt(i + 1)
+            if (next >= 0xDC00 && next <= 0xDFFF) i++
+          }
+          bytes[pos++] = replacement
+          continue
+        }
+        if (mapped > 0xFF) bytes[pos++] = mapped >>> 8
+        bytes[pos++] = mapped
+      }
     }
     return this.#backend.bytesToResult(bytes, pos)
   }

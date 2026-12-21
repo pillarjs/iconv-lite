@@ -89,6 +89,11 @@ export interface Backend<Bytes extends Uint8Array = Uint8Array> {
    * For output usually much shorter than `numBytes`.
    */
   allocScratch?(numBytes: number): Uint8Array;
+  /**
+   * Optional native read of UTF-16 code units from `start`, up to the length of the returned array.
+   * The array is shared: valid until the next call.
+   */
+  readUnits?(str: string, start: number): Uint16Array;
   bytesToResult(bytes: Uint8Array, finalLen: number): Bytes;
   concatByteResults(bufs: Bytes[]): Bytes;
   allocRawChars(numChars: number): Uint16Array;

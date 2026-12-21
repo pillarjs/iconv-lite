@@ -1,6 +1,7 @@
 import type { Backend, WebIconv, EncodeOptions, DecodeOptions } from "../lib/iconv.js"
-import { EncodingHandler, EncodingBuffer, getDefaultCharByte, DEFAULT_CHAR_BYTE } from "../lib/encoding-handler.js"
+import { EncodingHandler, EncodingBuffer, getDefaultCharByte } from "../lib/encoding-handler.js"
 import { getDefaultCharUnicode, asciiPrefixLength, getUnits, NATIVE_ASCII_MIN_BYTES } from "../lib/decoding.js"
+import { encodeAscii, NATIVE_UNITS_LENGTH } from "../lib/encoding.js"
 
 interface SBCSOptions { encodingName: string, type?: string, chars: string }
 
@@ -8,11 +9,14 @@ interface SBCSOptions { encodingName: string, type?: string, chars: string }
 const ASCII_RUN_LENGTH = 64
 const NON_ASCII = /[\u0080-\uFFFF]/
 
+// Flags above the byte in `encodeBuf`, so one comparison finds every special character.
+const UNMAPPED = 0x100
+const LEAD_SURROGATE = 0x200
+
 class SBCSCodec {
   declare decodeBuf: Uint16Array
   declare encodingName: string
-  declare encodeBuf: Uint8Array
-  declare unitTable: Uint8Array
+  declare encodeBuf: Uint16Array
   declare asciiCompatible: boolean
 
   constructor (codecOptions: SBCSOptions, iconv: WebIconv) {
@@ -38,25 +42,14 @@ class SBCSCodec {
     this.encodingName = codecOptions.encodingName
 
     // Shared table; replacement bytes belong to encoders.
-    const encodeBuf = iconv.backend.allocBytes(65536, DEFAULT_CHAR_BYTE)
+    const encodeBuf = new Uint16Array(65536).fill(UNMAPPED)
     for (let i = 0; i < decodeBuf.length; i++) {
       const code = decodeBuf[i]
       // U+FFFD marks unassigned bytes. Of several bytes for a character, use the one equal to it, or else the last.
       if (code !== 0xFFFD && (i === code || decodeBuf[code] !== code)) encodeBuf[code] = i
     }
+    for (let code = 0xD800; code < 0xDC00; code++) encodeBuf[code] |= LEAD_SURROGATE
     this.encodeBuf = encodeBuf
-
-    // The encoder's inner loop leaves only on DEFAULT_CHAR_BYTE, so lead surrogates must map to it.
-    // Only a custom table can map one; give it a copy instead of changing the shared table.
-    let unitTable = encodeBuf
-    for (let code = 0xD800; code < 0xDC00; code++) {
-      if (encodeBuf[code] !== DEFAULT_CHAR_BYTE) {
-        unitTable = encodeBuf.slice()
-        unitTable.fill(DEFAULT_CHAR_BYTE, 0xD800, 0xDC00)
-        break
-      }
-    }
-    this.unitTable = unitTable
 
     // ASCII runs can use native conversions only when ASCII bytes decode to themselves;
     // the characters then encode back to those bytes, by the rule above.
@@ -79,11 +72,51 @@ class SBCSCodec {
   }
 }
 
+// Replaces the units with their bytes in place and returns how many bytes there are.
+// Output trails input by a constant between surrogates, which keeps both loops tight.
+function mapUnits (units: Uint16Array, end: number, table: Uint16Array, defaultCharByte: number) {
+  let i = 0
+  let length = 0
+  while (i < end) {
+    const shift = length - i
+    for (; i + 3 < end; i += 4) {
+      const a = table[units[i]]
+      const b = table[units[i + 1]]
+      const c = table[units[i + 2]]
+      const d = table[units[i + 3]]
+      const all = a | b | c | d
+      if (all >= LEAD_SURROGATE) break
+      const out = i + shift
+      if (all < UNMAPPED) {
+        units[out] = a
+        units[out + 1] = b
+        units[out + 2] = c
+        units[out + 3] = d
+      } else {
+        units[out] = a < UNMAPPED ? a : defaultCharByte
+        units[out + 1] = b < UNMAPPED ? b : defaultCharByte
+        units[out + 2] = c < UNMAPPED ? c : defaultCharByte
+        units[out + 3] = d < UNMAPPED ? d : defaultCharByte
+      }
+    }
+    for (; i < end; i++) {
+      const byte = table[units[i]]
+      if (byte >= LEAD_SURROGATE) break
+      units[i + shift] = byte < UNMAPPED ? byte : defaultCharByte
+    }
+    length = i + shift
+    if (i < end) {
+      // One replacement per surrogate pair.
+      i += i + 1 < end && (units[i + 1] & 0xFC00) === 0xDC00 ? 2 : 1
+      units[length++] = defaultCharByte
+    }
+  }
+  return length
+}
+
 class SBCSEncoder<Bytes extends Uint8Array> {
   declare backend: Backend<Bytes>
-  declare encodeBuf: Uint8Array
-  declare unitTable: Uint8Array
-  declare decodeBuf: Uint16Array
+  declare encodeBuf: Uint16Array
 
   #defaultCharByte: number
   #handler: EncodingHandler | undefined
@@ -93,8 +126,6 @@ class SBCSEncoder<Bytes extends Uint8Array> {
   constructor (opts: EncodeOptions | undefined, codec: SBCSCodec, backend: Backend<Bytes>) {
     this.backend = backend
     this.encodeBuf = codec.encodeBuf
-    this.unitTable = codec.unitTable
-    this.decodeBuf = codec.decodeBuf
     this.#asciiCompatible = codec.asciiCompatible
     this.#defaultCharByte = getDefaultCharByte(opts)
     if (typeof opts?.invalidCharHandler === "function") {
@@ -115,9 +146,10 @@ class SBCSEncoder<Bytes extends Uint8Array> {
 
   #encode (str: string, final: boolean) {
     // Long ASCII runs use the backend's native encoder; its output equals this codec's for ASCII.
-    if (str.length >= ASCII_RUN_LENGTH && this.#asciiCompatible && !this.#pendingSurrogate) {
+    if (str.length > ASCII_RUN_LENGTH && this.#asciiCompatible && !this.#pendingSurrogate) {
+      const ascii = encodeAscii(this.backend, str)
+      if (ascii) return ascii
       const nonAscii = str.search(NON_ASCII)
-      if (nonAscii === -1) return this.backend.encodeString(str, "utf8")
       if (nonAscii >= ASCII_RUN_LENGTH) {
         const prefix = this.backend.encodeString(str.slice(0, nonAscii), "utf8")
         return this.backend.concatByteResults([prefix, this.#encodeUnits(str.slice(nonAscii), final)])
@@ -127,54 +159,56 @@ class SBCSEncoder<Bytes extends Uint8Array> {
   }
 
   #encodeUnits (str: string, final: boolean) {
-    const strLength = str.length
-    const bytes = this.backend.allocBytes(strLength + Number(this.#pendingSurrogate))
-    const unitTable = this.unitTable
+    let end = str.length
+    const bytes = this.backend.allocBytes(end + Number(this.#pendingSurrogate))
+    const table = this.encodeBuf
     const defaultCharByte = this.#defaultCharByte
     let offset = 0
     let length = 0
     // A lead surrogate left by an earlier write() is replaced once its successor is known.
-    if (this.#pendingSurrogate && (strLength > 0 || final)) {
+    if (this.#pendingSurrogate && (end > 0 || final)) {
       this.#pendingSurrogate = false
       bytes[length++] = defaultCharByte
       if ((str.charCodeAt(0) & 0xFC00) === 0xDC00) offset++
     }
-    while (offset < strLength) {
-      // Mapped characters take the tight loop, where output trails input by a constant.
+    if (!final && end > offset && (str.charCodeAt(end - 1) & 0xFC00) === 0xD800) {
+      this.#pendingSurrogate = true
+      end--
+    }
+    if (end - offset >= NATIVE_UNITS_LENGTH && this.backend.readUnits) {
+      while (offset < end) {
+        const units = this.backend.readUnits(str, offset)
+        let count = Math.min(units.length, end - offset)
+        // Leave a lead surrogate for the next read, which also has its successor.
+        if (offset + count < end && (units[count - 1] & 0xFC00) === 0xD800) count--
+        const written = mapUnits(units, count, table, defaultCharByte)
+        bytes.set(units.subarray(0, written), length)
+        offset += count
+        length += written
+      }
+      return this.backend.bytesToResult(bytes, length)
+    }
+    while (offset < end) {
       const shift = length - offset
       let code = 0
-      for (; offset < strLength; offset++) {
+      for (; offset < end; offset++) {
         code = str.charCodeAt(offset)
-        const byte = unitTable[code]
-        if (byte === DEFAULT_CHAR_BYTE) break
+        const byte = table[code]
+        if (byte >= UNMAPPED) break
         bytes[offset + shift] = byte
       }
       length = offset + shift
-      if (offset === strLength) break
-
-      // DEFAULT_CHAR_BYTE marks "?" itself, unassigned characters and lead surrogates.
-      if ((code & 0xFC00) === 0xD800) {
-        if (offset + 1 === strLength) {
-          // Complete input has no successor to wait for.
-          if (final) bytes[length++] = defaultCharByte
-          else this.#pendingSurrogate = true
-          break
-        }
-        // One replacement per surrogate pair.
-        if ((str.charCodeAt(offset + 1) & 0xFC00) === 0xDC00) offset++
-        bytes[length++] = defaultCharByte
-      } else {
-        bytes[length++] = code !== 0xFFFD && code === this.decodeBuf[DEFAULT_CHAR_BYTE] ? DEFAULT_CHAR_BYTE : defaultCharByte
-      }
+      if (offset === end) break
+      // One replacement per surrogate pair.
+      if ((code & 0xFC00) === 0xD800 && offset + 1 < end && (str.charCodeAt(offset + 1) & 0xFC00) === 0xDC00) offset++
+      bytes[length++] = defaultCharByte
       offset++
     }
     return this.backend.bytesToResult(bytes, length)
   }
 
   #isRepresentable (char: string) {
-    const code = char.charCodeAt(0)
-    return char.length === 1 && code !== 0xFFFD &&
-      (this.encodeBuf[code] !== DEFAULT_CHAR_BYTE || code === this.decodeBuf[DEFAULT_CHAR_BYTE])
+    return char.length === 1 && (this.encodeBuf[char.charCodeAt(0)] & UNMAPPED) === 0
   }
 
   #writeWithHandler (str: string, final: boolean) {
