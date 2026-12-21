@@ -12,6 +12,8 @@
 
 - Replace unpaired surrogates with U+FFFD when encoding UTF-16LE, UTF-16BE and UTF-16, as `TextEncoder` does for UTF-8. `"a\ud800b"` encoded to `61 00 00 d8 62 00`, which is not valid UTF-16; it now encodes to `61 00 fd ff 62 00`. `invalidCharHandler` also receives these characters. Incremental encoders keep a trailing high surrogate until the next nonempty write or `end()`, so also use the bytes that `end()` returns. Well-formed text encodes as before.
 
+- Stop guessing the byte order of `utf-16` input without a BOM. It now decodes as UTF-16LE, as the Encoding Standard requires. The guess counted zero bytes, so it misread valid UTF-16LE text with characters such as `一` (U+4E00) or the ideographic space (U+3000): `　一倀` decoded to `0NP`. A BOM still selects UTF-16LE or UTF-16BE. For UTF-16BE without a BOM, use `utf-16be` or pass `defaultEncoding: "utf-16be"`. Streams also return text from the second byte instead of waiting for 16. Input without a BOM decodes about 3–11x faster from 8 to 1,000 characters.
+
 ### 🚀 Improvements
 
 - Speed up UTF-7 and UTF-7-IMAP for short text, their main use. On Node.js, 6–12 characters encode about 4–14x faster, because output uses pooled buffers and UTF-7-IMAP no longer joins two results. Input shorter than 64 bytes decodes about 1.2–1.6x faster on both backends. Output buffers also reserve less memory: at most 3 bytes per character in UTF-7 and 4 in UTF-7-IMAP, instead of 5.

@@ -190,8 +190,8 @@ function decodeComplete (buf: Uint8Array, bigEndian: boolean, fatal: boolean) {
 }
 
 // == UTF-16 codec =============================================================
-// iconv-lite extension: the standard maps the "utf-16" label to UTF-16LE.
-// The decoder detects the byte order; the encoder writes UTF-16LE with a BOM unless `addBOM` is false.
+// UTF-16LE, unless a BOM says otherwise: https://encoding.spec.whatwg.org/#decode
+// The encoder is an iconv-lite extension: UTF-16LE with a BOM unless `addBOM` is false.
 
 class Utf16Codec {
   createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>) {
@@ -206,89 +206,45 @@ class Utf16Codec {
 
 class Utf16Decoder {
   declare decoder: DecoderStream | null
-  declare initialBufs: Uint8Array[]
-  declare initialBufsLen: number
+  // The only byte received so far, or -1.
+  declare firstByte: number
   declare options: DecodeOptions
   declare iconv: WebIconv
 
   constructor (options: DecodeOptions | undefined, iconv: WebIconv) {
     this.decoder = null
-    this.initialBufs = []
-    this.initialBufsLen = 0
-
+    this.firstByte = -1
     this.options = options || {}
     this.iconv = iconv
   }
 
   write (buf: Uint8Array) {
-    if (!this.decoder) {
-      if (buf.length === 0) return ""
-      // Codec is not chosen yet. Accumulate initial bytes.
-      this.initialBufsLen += buf.length
-      // Own bytes retained after write(); the chunk that triggers detection is consumed now.
-      this.initialBufs.push(this.initialBufsLen < 16 ? new Uint8Array(buf) : buf)
-
-      // We need more bytes to use space heuristic (see below)
-      if (this.initialBufsLen < 16) {
-        return ""
-      }
-
-      // We have enough bytes -> detect endianness.
-      return this._detectEndiannessAndSetDecoder()
+    if (this.decoder) return this.decoder.write(buf)
+    if (buf.length === 0) return ""
+    if (this.firstByte !== -1) {
+      const joined = new Uint8Array(buf.length + 1)
+      joined[0] = this.firstByte
+      joined.set(buf, 1)
+      buf = joined
+    } else if (buf.length === 1) {
+      this.firstByte = buf[0]
+      return ""
     }
-
+    this.decoder = this.iconv.getDecoder(detectEncoding(buf, this.options.defaultEncoding), this.options)
     return this.decoder.write(buf)
   }
 
   end () {
-    if (!this.decoder) {
-      return this._detectEndiannessAndSetDecoder() + (this.decoder!.end() || "")
-    }
-    return this.decoder!.end()
-  }
-
-  _detectEndiannessAndSetDecoder () {
-    const encoding = detectEncoding(this.initialBufs, this.options.defaultEncoding)
-    this.decoder = this.iconv.getDecoder(encoding, this.options)
-
-    const resStr = this.initialBufs.reduce((a, b) => a + this.decoder!.write(b), "")
-    this.initialBufs.length = this.initialBufsLen = 0
-    return resStr
+    if (this.decoder) return this.decoder.end()
+    this.decoder = this.iconv.getDecoder(this.options.defaultEncoding || "utf-16le", this.options)
+    const res = this.firstByte === -1 ? "" : this.decoder.write(Uint8Array.of(this.firstByte))
+    return res + (this.decoder.end() || "")
   }
 }
 
-function detectEncoding (bufs: Uint8Array[], defaultEncoding: string | number | undefined) {
-  const b = []
-  let charsProcessed = 0
-  let asciiCharsLE = 0; let asciiCharsBE = 0 // Number of ASCII chars when decoded as LE or BE.
-
-  for (let i = 0; i < bufs.length && charsProcessed < 100; i++) {
-    const buf = bufs[i]
-    for (let j = 0; j < buf.length && charsProcessed < 100; j++) {
-      b.push(buf[j])
-      if (b.length === 2) {
-        if (charsProcessed === 0) {
-          // Check BOM first.
-          if (b[0] === 0xFF && b[1] === 0xFE) return "utf-16le"
-          if (b[0] === 0xFE && b[1] === 0xFF) return "utf-16be"
-        }
-
-        if (b[0] === 0 && b[1] !== 0) asciiCharsBE++
-        if (b[0] !== 0 && b[1] === 0) asciiCharsLE++
-
-        b.length = 0
-        charsProcessed++
-      }
-    }
-  }
-
-  // Make decisions.
-  // Most of the time, the content has ASCII chars (U+00**), but the opposite (U+**00) is uncommon.
-  // So, we count ASCII as if it was LE or BE, and decide from that.
-  if (asciiCharsBE > asciiCharsLE) return "utf-16be"
-  if (asciiCharsBE < asciiCharsLE) return "utf-16le"
-
-  // Couldn't decide (likely all zeros or not enough data).
+function detectEncoding (buf: Uint8Array, defaultEncoding: string | number | undefined) {
+  if (buf[0] === 0xFF && buf[1] === 0xFE) return "utf-16le"
+  if (buf[0] === 0xFE && buf[1] === 0xFF) return "utf-16be"
   return defaultEncoding || "utf-16le"
 }
 

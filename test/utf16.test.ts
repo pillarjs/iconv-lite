@@ -371,41 +371,49 @@ describe("UTF-16 decoder", function () {
     expect(iconv.decode(utils.bytes([0x61]), enc)).toBe("�")
   })
 
-  it("uses spaces when there is no BOM to determine encoding", function () {
-    expect(iconv.decode(iconv.encode(sampleStr, encLE), enc)).toBe(sampleStr)
-    expect(iconv.decode(iconv.encode(sampleStr, encBE), enc)).toBe(sampleStr)
+  // https://encoding.spec.whatwg.org/#names-and-labels maps "utf-16" to UTF-16LE.
+  it("uses UTF-16LE without a BOM, whatever the text looks like", function () {
+    for (const text of [sampleStr, testStr, "　一倀", "䄀䈀一"]) {
+      expect(iconv.decode(iconv.encode(text, encLE), enc)).toBe(text)
+    }
+    const beBytes = iconv.encode(sampleStr, encBE)
+    expect(iconv.decode(beBytes, enc)).toBe(iconv.decode(beBytes, encLE))
   })
 
-  it("uses UTF-16LE if no BOM and heuristics failed", function () {
-    expect(iconv.decode(weirdBuf, enc)).toBe(iconv.decode(weirdBuf, encLE))
+  it("prefers the BOM over the default encoding", function () {
+    for (const [encoding, defaultEncoding] of [[encLE, encBE], [encBE, encLE]] as const) {
+      expect(iconv.decode(iconv.encode("a中", encoding, { addBOM: true }), enc, { defaultEncoding })).toBe("a中")
+    }
   })
 
   it("can be given a different default encoding", function () {
     expect(iconv.decode(weirdBuf, enc, { defaultEncoding: encBE })).toBe(iconv.decode(weirdBuf, encBE))
   })
 
-  it("keeps decoding chunks fed after the endianness was detected", function () {
-    const d = iconv.getDecoder(enc)
-    let res = d.write(utf16leBuf) // 16 bytes -> triggers detection, sets the inner decoder.
-    res += d.write(utf16leBuf) // Subsequent chunk: inner decoder already chosen.
-    res += d.end() || ""
-    expect(res).toBe(testStr + testStr)
-  })
-
-  it("uses only the first 100 code units for the space heuristic", function () {
-    for (const [encoding, opposite] of [[encLE, encBE], [encBE, encLE]] as const) {
-      const input = utils.concatBufs([
-        iconv.encode("a".repeat(100), encoding),
-        iconv.encode("b".repeat(150), opposite)
-      ])
-      const expected = iconv.decode(input, encoding)
-      expect(iconv.decode(input, enc)).toBe(expected)
-      for (const split of [1, 15]) {
-        const decoder = iconv.getDecoder(enc)
-        const result = decoder.write(input.subarray(0, split)) + decoder.write(input.subarray(split)) + (decoder.end() || "")
-        expect(result).toBe(expected)
+  it("gives the same output across every pair of split points", function () {
+    for (const encoding of [encLE, encBE]) {
+      const input = iconv.encode("a中💩", encoding, { addBOM: true })
+      for (let i = 0; i <= input.length; i++) {
+        for (let j = i; j <= input.length; j++) {
+          const decoder = iconv.getDecoder(enc)
+          const res = decoder.write(input.subarray(0, i)) + decoder.write(input.subarray(i, j)) +
+            decoder.write(input.subarray(j)) + (decoder.end() || "")
+          expect(res, `${encoding}, splits ${i}, ${j}`).toBe("a中💩")
+        }
       }
     }
+  })
+
+  it("returns text as soon as it has two bytes", function () {
+    const decoder = iconv.getDecoder(enc)
+    expect(decoder.write(utils.bytes([0x61]))).toBe("")
+    expect(decoder.write(utils.bytes([]))).toBe("")
+    expect(decoder.write(utils.bytes([0x00]))).toBe("a")
+    expect(decoder.end()).toBeUndefined()
+  })
+
+  it("rejects a single byte in fatal mode", function () {
+    expect(() => iconv.decode(utils.bytes([0x61]), enc, { fatal: true })).toThrow(TypeError)
   })
 })
 
