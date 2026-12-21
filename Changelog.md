@@ -22,6 +22,8 @@
 
 - Speed up UTF-32. Long text without emoji decodes about 1.6–2.2x faster on both backends and encodes about 1.8–3.6x faster on Node.js, through native copies and UTF-16 conversion. Six characters encode about 1.4–1.5x faster on Node.js and 11–16x faster on the Web backend, where short output no longer allocates its own `ArrayBuffer`. They also decode about 4x faster with the `utf-32` label, which no longer copies complete input to detect its byte order.
 
+- Decode UTF-16LE and UTF-16BE about 3–4.5x faster on the Web backend for up to 48 characters, and about 1.4–1.5x faster at 1,000. Calls now share a `TextDecoder` instead of each creating one.
+
 - Speed up UTF-16 encoding of short text. On the Web backend, UTF-16LE encodes about 4–5x faster up to 12 characters, 1.4–2.8x faster from 33 to 64, and 1.3x faster at 1,000. On Node.js, up to 9 characters encode about 1.1–1.5x faster in both byte orders. The new check for unpaired surrogates slows down longer non-ASCII text on Node.js, up to about 2x.
 
 ### 🐞 Bug fixes

@@ -101,7 +101,7 @@ class Utf16EndianEncoder<Bytes extends Uint8Array> {
 
 // == Decoder (shared between LE and BE) =======================================
 // TextDecoder handles errors and split input; `ignoreBOM` leaves the BOM to iconv-lite's own handling.
-// The native fast path (Node) needs whole code units and nothing pending.
+// The fast paths need whole code units and nothing pending.
 
 class Utf16EndianDecoder {
   declare label: string
@@ -125,7 +125,12 @@ class Utf16EndianDecoder {
   }
 
   write (buf: Uint8Array): string {
-    if (this.clean && (buf.length & 1) === 0 && this.backend.decodeUtf16) {
+    if (this.clean && (buf.length & 1) === 0) {
+      if (!this.backend.decodeUtf16) {
+        const last = buf[buf.length - (this.bigEndian ? 2 : 1)]
+        // Only a trailing lead surrogate has to wait for the next chunk.
+        return (last & 0xFC) === 0xD8 ? this.#decodeStream(buf) : decodeComplete(buf, this.bigEndian, this.fatal)
+      }
       const str = this.backend.decodeUtf16(buf, this.bigEndian)
       if (str.isWellFormed()) return str
       if (!this.fatal) {
@@ -165,6 +170,23 @@ class Utf16EndianDecoder {
     const res = this.decoder!.decode()
     return res.length > 0 ? res : undefined
   }
+}
+
+// Safari's TextDecoder fails after 2 GiB of input: https://github.com/rustwasm/wasm-bindgen/issues/4471
+const SHARED_DECODER_MAX_BYTES = 0x1000000
+const sharedDecoders: TextDecoder[] = []
+let sharedDecoderBytes = 0
+
+// Reuses one TextDecoder per mode: creating it costs more than decoding short text.
+function decodeComplete (buf: Uint8Array, bigEndian: boolean, fatal: boolean) {
+  sharedDecoderBytes += buf.length
+  if (sharedDecoderBytes > SHARED_DECODER_MAX_BYTES) {
+    sharedDecoders.length = 0
+    sharedDecoderBytes = buf.length
+  }
+  const index = (bigEndian ? 2 : 0) + (fatal ? 1 : 0)
+  const decoder = sharedDecoders[index] ??= new TextDecoder(bigEndian ? "utf-16be" : "utf-16le", { ignoreBOM: true, fatal })
+  return decoder.decode(buf)
 }
 
 // == UTF-16 codec =============================================================

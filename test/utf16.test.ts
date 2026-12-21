@@ -512,3 +512,31 @@ describe("UTF-16 decoder fast path and fallback", function () {
     })
   }
 })
+
+describe("UTF-16 decoder reuse across calls", function () {
+  for (const encoding of ["utf-16le", "utf-16be"]) {
+    it(`${encoding} keeps no state between decoders`, function () {
+      const lead = encoding === "utf-16le" ? [0x3D, 0xD8] : [0xD8, 0x3D]
+      const trail = encoding === "utf-16le" ? [0xA9, 0xDC] : [0xDC, 0xA9]
+      const letter = encoding === "utf-16le" ? [0x61, 0] : [0, 0x61]
+      for (const fatal of [false, true]) {
+        const first = iconv.getDecoder(encoding, { fatal })
+        const second = iconv.getDecoder(encoding, { fatal })
+        expect(first.write(utils.bytes([...letter, ...lead]))).toBe("a")
+        expect(second.write(utils.bytes(letter))).toBe("a")
+        expect(first.write(utils.bytes(trail))).toBe("\uD83D\uDCA9")
+        expect(second.end()).toBeUndefined()
+      }
+      expect(() => iconv.decode(utils.bytes([...trail, ...letter]), encoding, { fatal: true })).toThrow(TypeError)
+      expect(iconv.decode(utils.bytes(letter), encoding, { fatal: true })).toBe("a")
+    })
+  }
+
+  it("decodes more input than one TextDecoder is used for", function () {
+    const bytes = new Uint8Array(0x900000).fill(0x20)
+    for (let i = 0; i < 2; i++) {
+      expect(iconv.decode(bytes, "utf-16le") === "\u2020".repeat(bytes.length / 2)).toBe(true)
+    }
+    expect(iconv.decode(utils.bytes([0x61, 0]), "utf-16le")).toBe("a")
+  })
+})
