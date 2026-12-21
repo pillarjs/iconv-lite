@@ -1,6 +1,7 @@
 import type { Backend, WebIconv, EncodeOptions, DecodeOptions } from "../lib/iconv.js"
 import { getDefaultCharByte, TextEncoderWithHandler } from "../lib/encoding-handler.js"
 import { getDefaultCharUnicode, replaceDecodeErrors, asciiPrefixLength, getUnits, NATIVE_ASCII_MIN_BYTES } from "../lib/decoding.js"
+import { encodeAscii } from "../lib/encoding.js"
 import { getJis0208, getJis0212 } from "./jis.js"
 
 type EncodeTable = Uint16Array[]
@@ -64,16 +65,18 @@ class EucJpEncoder<Bytes extends Uint8Array> {
   }
 
   write (str: string): Bytes {
-    if (str.length >= 64 && !this.#lead) {
-      const nonAscii = str.search(/[\u0080-\uFFFF]/)
-      if (nonAscii === -1) return this.#backend.encodeString(str, "utf8")
+    if (!this.#lead) {
+      const ascii = encodeAscii(this.#backend, str)
+      if (ascii) return ascii
+      const nonAscii = str.length > 64 ? str.search(/[\u0080-\uFFFF]/) : 0
       if (nonAscii >= 64) {
         return this.#backend.concatByteResults([
           this.#backend.encodeString(str.slice(0, nonAscii), "utf8"), this.write(str.slice(nonAscii))
         ])
       }
     }
-    const bytes = this.#backend.allocBytes((str.length + Number(this.#lead)) * 2)
+    const maxLength = (str.length + Number(this.#lead)) * 2
+    const bytes = this.#backend.allocScratch?.(maxLength) ?? this.#backend.allocBytes(maxLength)
     const table = this.#table
     const replacement = this.#replacement
     let pos = 0

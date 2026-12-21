@@ -30,6 +30,8 @@ BackendBytes = .. // Depends on the backend
 interface IconvLiteBackend {
     // Encoder output: allocBytes() -> use Uint8Array -> bytesToResult().
     allocBytes(numBytes: int, fill: int): Uint8Array;
+    // Optional: a shared buffer for output usually much shorter than numBytes. bytesToResult() copies it.
+    allocScratch?(numBytes: int): Uint8Array;
     bytesToResult(bytes: Uint8Array, finalLen: int): BackendBytes;
     concatByteResults(bufs: BackendBytes[]): BackendBytes;
     

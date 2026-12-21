@@ -9,6 +9,8 @@ import type { Backend } from "../lib/iconv.js"
 
 // V8 keeps typed arrays of up to 64 bytes on its heap; an ArrayBuffer of any size costs far more.
 const SMALL_ARRAY_BYTES = 64
+const SCRATCH_BYTES = 8192
+let scratch: Uint8Array | undefined
 const utf8Encoder = new TextEncoder()
 const utf8Decoder = new TextDecoder("utf-8", { ignoreBOM: true })
 const utf16Decoder = new TextDecoder("utf-16le", { ignoreBOM: true })
@@ -56,7 +58,12 @@ export default {
     }
     return arr
   },
+  allocScratch (numBytes) {
+    if (numBytes <= SMALL_ARRAY_BYTES || numBytes > SCRATCH_BYTES) return this.allocBytes(numBytes)
+    return (scratch ??= new Uint8Array(SCRATCH_BYTES))
+  },
   bytesToResult (bytes, finalLen) {
+    if (bytes === scratch) return bytes.slice(0, finalLen)
     if (finalLen === bytes.length) return bytes
     // A view would create the ArrayBuffer that a short array avoids; copying is cheaper.
     return bytes.length <= SMALL_ARRAY_BYTES ? bytes.slice(0, finalLen) : bytes.subarray(0, finalLen)

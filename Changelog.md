@@ -28,6 +28,8 @@
 
 - Speed up UTF-16 encoding of short text. On the Web backend, UTF-16LE encodes about 4–5x faster up to 12 characters, 1.4–2.8x faster from 33 to 64, and 1.3x faster at 1,000. On Node.js, up to 9 characters encode about 1.1–1.5x faster in both byte orders. The new check for unpaired surrogates slows down longer non-ASCII text on Node.js, up to about 2x.
 
+- Encode short text faster in GBK, GB18030, Big5, EUC-KR, Shift_JIS and EUC-JP. On the Web backend, output of up to 64 bytes no longer allocates an oversized `ArrayBuffer`: GBK text of 24–48 characters with ASCII encodes about 3–5x faster. On Node.js, ASCII text encodes about 1.1–1.6x faster from 24 to 128 characters and about 2x faster at 1,000.
+
 ### 🐞 Bug fixes
 
 - Fix Base64 input with line breaks or other ignored characters, such as MIME bodies wrapped at 76 characters. `encode(text, "base64")` could drop the last bytes, and encoder streams could also corrupt every byte after a chunk boundary, because ignored characters counted towards each group of four. The output now matches `Buffer.from(text, "base64")` for complete input, and no longer depends on where line breaks fall between chunks.

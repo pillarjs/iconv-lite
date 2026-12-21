@@ -84,6 +84,11 @@ export interface DecoderStream {
 
 export interface Backend<Bytes extends Uint8Array = Uint8Array> {
   allocBytes(numBytes: number, fill?: number): Uint8Array;
+  /**
+   * Optional shared output buffer for `bytesToResult()`, which copies it. Valid until the next call.
+   * For output usually much shorter than `numBytes`.
+   */
+  allocScratch?(numBytes: number): Uint8Array;
   bytesToResult(bytes: Uint8Array, finalLen: number): Bytes;
   concatByteResults(bufs: Bytes[]): Bytes;
   allocRawChars(numChars: number): Uint16Array;
