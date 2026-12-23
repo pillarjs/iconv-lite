@@ -361,9 +361,11 @@ describe("UTF-16 decoder", function () {
   const encLE = "utf-16le"
   const encBE = "utf-16be"
 
-  it("uses BOM to determine encoding", function () {
+  // https://encoding.spec.whatwg.org/#names-and-labels maps "utf-16" to UTF-16LE: FE FF is U+FFFE, not a BOM.
+  it("decodes as UTF-16LE even after a UTF-16BE BOM", function () {
     expect(iconv.decode(utils.concatBufs([utf16leBOM, utf16leBuf]), enc)).toBe(testStr)
-    expect(iconv.decode(utils.concatBufs([utf16beBOM, utf16beBuf]), enc)).toBe(testStr)
+    expect(iconv.decode(utils.bytes([0xFE, 0xFF, 0x00, 0x41]), enc)).toBe("\uFFFE\u4100")
+    expect(iconv.decode(utils.bytes([0xFE, 0xFF]), enc)).toBe("\uFFFE")
   })
 
   it("handles very short buffers", function () {
@@ -380,12 +382,6 @@ describe("UTF-16 decoder", function () {
     expect(iconv.decode(beBytes, enc)).toBe(iconv.decode(beBytes, encLE))
   })
 
-  it("prefers the BOM over the default encoding", function () {
-    for (const [encoding, defaultEncoding] of [[encLE, encBE], [encBE, encLE]] as const) {
-      expect(iconv.decode(iconv.encode("a中", encoding, { addBOM: true }), enc, { defaultEncoding })).toBe("a中")
-    }
-  })
-
   it("can be given a different default encoding", function () {
     expect(iconv.decode(weirdBuf, enc, { defaultEncoding: encBE })).toBe(iconv.decode(weirdBuf, encBE))
   })
@@ -395,7 +391,7 @@ describe("UTF-16 decoder", function () {
       const input = iconv.encode("a中💩", encoding, { addBOM: true })
       for (let i = 0; i <= input.length; i++) {
         for (let j = i; j <= input.length; j++) {
-          const decoder = iconv.getDecoder(enc)
+          const decoder = iconv.getDecoder(enc, { defaultEncoding: encoding })
           const res = decoder.write(input.subarray(0, i)) + decoder.write(input.subarray(i, j)) +
             decoder.write(input.subarray(j)) + (decoder.end() || "")
           expect(res, `${encoding}, splits ${i}, ${j}`).toBe("a中💩")

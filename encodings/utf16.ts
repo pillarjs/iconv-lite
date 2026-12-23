@@ -1,4 +1,4 @@
-import type { Backend, WebIconv, EncodeOptions, DecodeOptions, DecoderStream } from "../lib/iconv.js"
+import type { Backend, WebIconv, EncodeOptions, DecodeOptions } from "../lib/iconv.js"
 import { TextEncoderWithHandler, isUnicodeScalar } from "../lib/encoding-handler.js"
 
 // == UTF16-LE / UTF16-BE codecs ===============================================
@@ -190,8 +190,8 @@ function decodeComplete (buf: Uint8Array, bigEndian: boolean, fatal: boolean) {
 }
 
 // == UTF-16 codec =============================================================
-// UTF-16LE, unless a BOM says otherwise: https://encoding.spec.whatwg.org/#decode
-// The encoder is an iconv-lite extension: UTF-16LE with a BOM unless `addBOM` is false.
+// The "utf-16" label is UTF-16LE: https://encoding.spec.whatwg.org/#names-and-labels
+// `defaultEncoding` can pick UTF-16BE. The encoder is an iconv-lite extension: it adds a BOM unless `addBOM` is false.
 
 class Utf16Codec {
   createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>) {
@@ -200,52 +200,8 @@ class Utf16Codec {
   }
 
   createDecoder (options: DecodeOptions | undefined, iconv: WebIconv) {
-    return new Utf16Decoder(options, iconv)
+    return iconv.getDecoder(options?.defaultEncoding || "utf-16le", options)
   }
-}
-
-class Utf16Decoder {
-  declare decoder: DecoderStream | null
-  // The only byte received so far, or -1.
-  declare firstByte: number
-  declare options: DecodeOptions
-  declare iconv: WebIconv
-
-  constructor (options: DecodeOptions | undefined, iconv: WebIconv) {
-    this.decoder = null
-    this.firstByte = -1
-    this.options = options || {}
-    this.iconv = iconv
-  }
-
-  write (buf: Uint8Array) {
-    if (this.decoder) return this.decoder.write(buf)
-    if (buf.length === 0) return ""
-    if (this.firstByte !== -1) {
-      const joined = new Uint8Array(buf.length + 1)
-      joined[0] = this.firstByte
-      joined.set(buf, 1)
-      buf = joined
-    } else if (buf.length === 1) {
-      this.firstByte = buf[0]
-      return ""
-    }
-    this.decoder = this.iconv.getDecoder(detectEncoding(buf, this.options.defaultEncoding), this.options)
-    return this.decoder.write(buf)
-  }
-
-  end () {
-    if (this.decoder) return this.decoder.end()
-    this.decoder = this.iconv.getDecoder(this.options.defaultEncoding || "utf-16le", this.options)
-    const res = this.firstByte === -1 ? "" : this.decoder.write(Uint8Array.of(this.firstByte))
-    return res + (this.decoder.end() || "")
-  }
-}
-
-function detectEncoding (buf: Uint8Array, defaultEncoding: string | number | undefined) {
-  if (buf[0] === 0xFF && buf[1] === 0xFE) return "utf-16le"
-  if (buf[0] === 0xFE && buf[1] === 0xFF) return "utf-16be"
-  return defaultEncoding || "utf-16le"
 }
 
 // == Exports ==================================================================
