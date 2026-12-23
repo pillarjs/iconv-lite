@@ -25,13 +25,13 @@ A built-in alias goes in the data file that defines its encoding: `encodings/sbc
 
 ## Adding a single-byte encoding
 
-A single-byte encoding is an `_sbcs` definition with `chars`: a string of 256 characters, one per byte, or of 128 characters for bytes `0x80`–`0xFF`, with bytes `0x00`–`0x7F` mapped to ASCII. See `maccenteuro` in `encodings/sbcs-data.ts`:
+A single-byte encoding is an `_sbcs` definition with `chars`: a string of 256 characters, one per byte, or of 128 characters for bytes `0x80`–`0xFF`, with bytes `0x00`–`0x7F` mapped to ASCII. Export it by name and list it in the default export, like `maccenteuro` in `encodings/sbcs-data.ts`:
 
 ```js
-maccenteuro: {
+export const maccenteuro = {
   type: "_sbcs",
   chars: "ÄĀāÉĄÖÜáąČäčĆćéŹźĎíďĒēĖóėôöõúĚěü†°Ę£§•¶ß®©™ę¨≠ģĮįĪ≤≥īĶ∂∑łĻļĽľĹĺŅņŃ¬√ńŇ∆«»… ňŐÕőŌ–—“”‘’÷◊ōŔŕŘ‹›řŖŗŠ‚„šŚśÁŤťÍŽžŪÓÔūŮÚůŰűŲųÝýķŻŁżĢˇ"
-},
+}
 ```
 
 Encodings that the native `iconv` library supports are generated instead: add them to `encodingFamilies` in `generation/gen-sbcs.ts` and run `npm run generate`, which rewrites `encodings/sbcs-data-generated.ts`.
@@ -42,12 +42,16 @@ The `_dbcs` codec in `encodings/dbcs-codec.ts` handles most double-byte encoding
 
 1. Add its mapping source to `sources` in `generation/gen-dbcs.ts`. A key starting with `$` is only used to compute other tables and isn't written.
 2. Run `npm run generate`, which writes `encodings/tables/<name>.ts`.
-3. Add a `_dbcs` definition with its aliases to `encodings/dbcs-data.ts`, pointing `table` to the new file.
+3. Add a `_dbcs` definition to `encodings/dbcs-data.ts` as a named export, pointing `table` to the new file, and list it with its aliases in the default export.
 4. Add tests: round trips, invalid sequences and streaming one byte per chunk.
 
 ## Adding a stateful or other encoding
 
-An encoding that doesn't reduce to a byte-to-character table, such as UTF-7 or ISO-2022-JP, needs its own codec. Start from `encodings/internal.ts`, `encodings/utf7.ts` or `encodings/iso2022jp.ts`; the interface it implements is in [Codec interface](./encoding-packages.md#codec-interface). Register it in `encodings/index.ts`, and test it on both backends.
+An encoding that doesn't reduce to a byte-to-character table, such as UTF-7 or ISO-2022-JP, needs its own codec. Start from `encodings/internal.ts`, `encodings/utf7.ts` or `encodings/iso2022jp.ts`; the interface it implements is in [Codec interface](./encoding-packages.md#codec-interface). Register it in `encodings/index.ts`, add its module to `codecModules` in `generation/gen-codecs.ts`, and test it on both backends.
+
+## Exporting it from `iconv-lite/codecs`
+
+Every built-in encoding is also a codec of `iconv-lite/codecs`. After any change to the registry, run `npm run generate`, or only `node generation/gen-codecs.ts`, which rewrites `lib/index-codecs.ts`; `test/codecs.test.ts` fails until you do. The generator finds each definition by identity, so it must be a named export of its data file. A codec is exported under its registry key; when the WHATWG name differs, as for `big5hkscs` exported as `big5`, add the name to `exportNames` in the generator and to `keys` in the test.
 
 ## Table formats
 

@@ -27,6 +27,19 @@ export default [
     limit: "28 kB"
   },
   {
+    name: "All codecs bundle (Brotli)",
+    path: "dist/lib/index-codecs.js",
+    limit: "93 kB"
+  },
+  {
+    // Generated code: six methods per codec are published even when bundlers drop them.
+    name: "Published codecs module",
+    path: "dist/lib/index-codecs.js",
+    rolldown: false,
+    brotli: false,
+    limit: "52 kB"
+  },
+  {
     name: "All encodings bundle (Brotli)",
     path: "dist/encodings/index.js",
     limit: "88 kB"

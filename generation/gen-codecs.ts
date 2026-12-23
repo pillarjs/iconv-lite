@@ -1,12 +1,18 @@
 import fs from "node:fs"
+import os from "node:os"
 import path from "node:path"
+import { spawnSync } from "node:child_process"
+import { createRequire } from "node:module"
 import { pathToFileURL } from "node:url"
 
 // Generate lib/index-codecs.ts: one export per codec of the built-in registry.
-// Reads the built registry, so run `npm run build` first.
 const root = path.join(import.meta.dirname, "..")
 const destFileName = "lib/index-codecs.ts"
-const load = (file: string) => import(pathToFileURL(path.join(root, "dist/encodings", file)).href)
+// Compile the sources apart from dist/ and despite type errors, so a stale lib/index-codecs.ts can't block its own regeneration.
+const outDir = fs.mkdtempSync(path.join(os.tmpdir(), "iconv-lite-codecs-"))
+const tsc = createRequire(path.join(root, "package.json")).resolve("typescript/bin/tsc")
+spawnSync(process.execPath, [tsc, "-p", "tsconfig.build.json", "--outDir", outDir, "--noEmitOnError", "false", "--declaration", "false"], { cwd: root })
+const load = (file: string) => import(pathToFileURL(path.join(outDir, "encodings", file)).href)
 
 const registry = (await load("index.js")).default()
 const internal = (await load("internal.js")).default
@@ -52,24 +58,23 @@ for (const [key, definition] of Object.entries(registry)) {
   // Inline definitions get a constant, so every method registers the same object.
   const inline = definitions.startsWith("{")
   const ref = inline ? name + "_" : definitions
-  const args = `${ref}, ${JSON.stringify(key)}`
+  const label = JSON.stringify(key)
   codecs.push(
     (inline ? `const ${ref} = ${definitions}\n` : "") +
     `export const ${name}: NamedCodec = {\n` +
-    `  encode: (s: string, o?: EncodeOptions) => api.encode(${args}, s, o),\n` +
-    `  decode: (b: Uint8Array, o?: DecodeOptions) => api.decode(${args}, b, o),\n` +
-    `  getEncoder: (o?: EncodeOptions) => api.getEncoder(${args}, o),\n` +
-    `  getDecoder: (o?: DecodeOptions) => api.getDecoder(${args}, o),\n` +
-    `  encodeWebStream: (o?: EncodeOptions) => api.encodeWebStream(${args}, o),\n` +
-    `  decodeWebStream: (o?: DecodeOptions) => api.decodeWebStream(${args}, o)\n` +
-    "}\n"
+    `  encode: (s, o) => use(${ref}).encode(s, ${label}, o),\n` +
+    `  decode: (b, o) => use(${ref}).decode(b, ${label}, o),\n` +
+    `  getEncoder: o => use(${ref}).getEncoder(${label}, o),\n` +
+    `  getDecoder: o => use(${ref}).getDecoder(${label}, o),\n` +
+    `  encodeWebStream: o => use(${ref}).encodeWebStream(${label}, o),\n` +
+    `  decodeWebStream: o => use(${ref}).decodeWebStream(${label}, o)\n` +
+    "} satisfies CodecMethods\n"
   )
 }
 
 const imports = [
-  "import type { EncodeOptions, DecodeOptions } from \"./iconv.js\"",
-  "import type { NamedCodec } from \"./codecs.js\"",
-  "import * as api from \"./codecs.js\"",
+  "import type { NamedCodec, CodecMethods } from \"./codecs.js\"",
+  "import { use } from \"./codecs.js\"",
   ...(used.has("internal") ? ["import internal from \"../encodings/internal.js\""] : []),
   ...codecModules.filter(module => used.has(module)).map(module => `import * as ${module}Module from "../encodings/${module}.js"`),
   ...(used.has("_dbcs") ? ["import { _dbcs } from \"../encodings/dbcs-codec.js\""] : []),
@@ -81,7 +86,8 @@ fs.writeFileSync(path.join(root, destFileName),
   "// Generated codec exports. Don't edit manually. Regenerate using generation/gen-codecs.ts script.\n" +
   "// Each codec is an object literal, so bundlers drop the codecs and tables that an application doesn't import.\n" +
   imports.join("\n") + "\n" +
-  "export type { NamedCodec, EncodeOptions, DecodeOptions }\n" +
-  "export type { EncoderStream, DecoderStream } from \"./iconv.js\"\n\n" +
+  "export type { NamedCodec }\n" +
+  "export type { EncodeOptions, DecodeOptions, EncoderStream, DecoderStream } from \"./iconv.js\"\n\n" +
   codecs.join("\n"))
+fs.rmSync(outDir, { recursive: true })
 console.log(`Generated ${codecs.length} codecs in ${destFileName}`)

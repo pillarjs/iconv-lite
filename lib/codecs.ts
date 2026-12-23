@@ -21,40 +21,36 @@ export interface NamedCodec {
   decodeWebStream(options?: DecodeOptions): ReturnType<Iconv<Uint8Array>["decodeWebStream"]>;
 }
 
+/** {@link NamedCodec} without overloads, so the generated codecs need no parameter types. */
+export interface CodecMethods {
+  encode(str: string, options?: EncodeOptions): Uint8Array;
+  decode(bytes: Uint8Array, options?: DecodeOptions): string;
+  getEncoder(options?: EncodeOptions): EncoderStream<Uint8Array, false>;
+  getDecoder(options?: DecodeOptions): DecoderStream;
+  encodeWebStream(options?: EncodeOptions): ReturnType<NamedCodec["encodeWebStream"]>;
+  decodeWebStream(options?: DecodeOptions): ReturnType<NamedCodec["decodeWebStream"]>;
+}
+
+// The shared instance as codecs call it. Only an invalidCharHandler can cancel encoding,
+// so the non-null results are narrowed back by NamedCodec's overloads.
+interface CodecIconv {
+  encode(str: string, label: string, options?: EncodeOptions): Uint8Array;
+  decode(bytes: Uint8Array, label: string, options?: DecodeOptions): string;
+  getEncoder(label: string, options?: EncodeOptions): EncoderStream<Uint8Array, false>;
+  getDecoder(label: string, options?: DecodeOptions): DecoderStream;
+  encodeWebStream(label: string, options?: EncodeOptions): ReturnType<NamedCodec["encodeWebStream"]>;
+  decodeWebStream(label: string, options?: DecodeOptions): ReturnType<NamedCodec["decodeWebStream"]>;
+}
+
 let iconv: Iconv<Uint8Array> | undefined
 const registered = new WeakSet<object>()
 
-// Codecs register their definitions on first use, so importing one runs no code.
-function use (definitions: object) {
+/** Returns the shared instance, after registering `definitions` once; importing a codec runs no code. */
+export function use (definitions: object) {
   iconv ??= new Iconv(backend)
   if (!registered.has(definitions)) {
     iconv.addEncoding(definitions as EncodingDefinitions<Uint8Array>)
     registered.add(definitions)
   }
-  return iconv
-}
-
-// Casts match NamedCodec's overloads: only an invalidCharHandler can cancel and return null.
-export function encode (definitions: object, label: string, str: string, options?: EncodeOptions) {
-  return use(definitions).encode(str, label, options) as Uint8Array
-}
-
-export function decode (definitions: object, label: string, bytes: Uint8Array, options?: DecodeOptions) {
-  return use(definitions).decode(bytes, label, options)
-}
-
-export function getEncoder (definitions: object, label: string, options?: EncodeOptions) {
-  return use(definitions).getEncoder(label, options) as EncoderStream<Uint8Array, false>
-}
-
-export function getDecoder (definitions: object, label: string, options?: DecodeOptions) {
-  return use(definitions).getDecoder(label, options)
-}
-
-export function encodeWebStream (definitions: object, label: string, options?: EncodeOptions) {
-  return use(definitions).encodeWebStream(label, options)
-}
-
-export function decodeWebStream (definitions: object, label: string, options?: DecodeOptions) {
-  return use(definitions).decodeWebStream(label, options)
+  return iconv as CodecIconv
 }
