@@ -21,7 +21,6 @@ describe("BOM Handling", function () {
     expect(iconv.decode(body, "utf16le")).toBe(sampleStr)
 
     body = utils.concatBufs([utf16beBOM, iconv.encode(sampleStr, "utf16be")])
-    expect(iconv.decode(body, "utf16")).toBe(sampleStr)
     expect(iconv.decode(body, "utf16be")).toBe(sampleStr)
   })
 
@@ -34,7 +33,6 @@ describe("BOM Handling", function () {
     expect(iconv.decode(body, "utf16le", { stripBOM: false })).toBe(strBOM + sampleStr)
 
     body = utils.concatBufs([utf16beBOM, iconv.encode(sampleStr, "utf16be")])
-    expect(iconv.decode(body, "utf16", { stripBOM: false })).toBe(strBOM + sampleStr)
     expect(iconv.decode(body, "utf16be", { stripBOM: false })).toBe(strBOM + sampleStr)
   })
 

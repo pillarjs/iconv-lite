@@ -3,7 +3,7 @@
 Labels are matched case-insensitively, ignoring punctuation (see [Label matching](./encoding-internals.md#label-matching)), so `Windows-1252`, `windows1252` and `win1252` are the same. Use `iconv.encodingExists(label)` to check a label at runtime.
 
 - **Node.js-compatible**: `utf8`, `cesu8`, `ucs2` / `utf16le`, `ascii`, `binary`, `base64`, `hex`.
-- **Unicode**: UTF-7, UTF-7-IMAP, UTF-16BE, UTF-16 (with BOM), UCS-4 / UTF-32 (with BOM), UTF-32LE, UTF-32BE.
+- **Unicode**: UTF-7, UTF-7-IMAP, UTF-16BE, UTF-16, UCS-4 / UTF-32 (with BOM), UTF-32LE, UTF-32BE.
 - **Single-byte**:
   - Windows code pages: 874, 1250–1258 (aliases `cpXXX`, `winXXX`, `windowsXXX`).
   - ISO code pages: ISO-8859-1 to ISO-8859-16, except ISO-8859-12, which was never published.
@@ -47,13 +47,13 @@ Numeric labels keep their explicit encodings, as the number or with a `cp` prefi
 | `28591`, `28599` | ISO-8859-1, ISO-8859-9 |
 | `28601` | ISO-8859-11 |
 
-So `cp28591` decodes `0x80` to U+0080, while `iso-8859-1` decodes it to `€`. Likewise `cp936`, `windows-936` and `ms936` keep the CP936 table, while `gb2312` decodes the full GBK range. Code pages `1200`/`1201` and `12000`/`12001` use a fixed byte order, without the detection of `utf16` and `utf32`.
+So `cp28591` decodes `0x80` to U+0080, while `iso-8859-1` decodes it to `€`. Likewise `cp936`, `windows-936` and `ms936` keep the CP936 table, while `gb2312` decodes the full GBK range. Code pages `1200`/`1201` and `12000`/`12001` use a fixed byte order, without the BOM detection of `utf32`.
 
 ## Encoding notes
 
 ### UTF-16
 
-UTF-16LE and UTF-16BE use a fixed byte order. UTF-16 decodes by the BOM, or as UTF-16LE without one, as in the Encoding Standard; `defaultEncoding: 'utf-16be'` changes that. It encodes as UTF-16LE with a BOM; pass `addBOM: false` to omit it.
+UTF-16LE and UTF-16BE use a fixed byte order. UTF-16 decodes as UTF-16LE, as in the Encoding Standard, even after a `FE FF` BOM; `defaultEncoding: 'utf-16be'` selects UTF-16BE. It encodes as UTF-16LE with a BOM; pass `addBOM: false` to omit it.
 
 ### UTF-32
 

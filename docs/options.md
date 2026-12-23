@@ -65,7 +65,7 @@ iconv.decode(Uint8Array.of(0xAA), 'windows-1253', { defaultCharUnicode: '<invali
 
 - **`stripBOM`**: decoding strips the BOM by default. Pass `false` to keep it, or a function to be called when a BOM was found.
 - **`addBOM`**: encoding adds no BOM by default, except UTF-16 and UTF-32. Pass `true` to add one.
-- **`defaultEncoding`**: the byte order that UTF-16 and UTF-32 use without a BOM, such as `'utf-16be'`.
+- **`defaultEncoding`**: the byte order of UTF-16, and of UTF-32 without a BOM, such as `'utf-16be'`.
 
 To detect a UTF-8 BOM in other encodings, use [node-autodetect-decoder-stream](https://github.com/danielgindi/node-autodetect-decoder-stream).
 
