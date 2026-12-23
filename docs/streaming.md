@@ -21,6 +21,8 @@ req.pipe(iconv.decodeStream('win1251')).collect((err, body) => {
 });
 ```
 
+Both functions also accept Node's `Transform` options, such as `highWaterMark`. The decoder emits one string per chunk it receives, so the source sets the chunk size: to decode bigger chunks, raise `highWaterMark` on the source, as in `fs.createReadStream(path, { highWaterMark: 1 << 20 })`.
+
 ## Web Streams
 
 `encodeWebStream()` and `decodeWebStream()` return a `TransformStream`, in Node.js and browsers. They work with `fetch()`, `pipeThrough()` and `pipeTo()`:
