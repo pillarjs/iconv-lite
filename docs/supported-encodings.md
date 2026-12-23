@@ -19,4 +19,62 @@ Labels are matched case-insensitively, ignoring punctuation (see [Label matching
   - Korean: KS_C_5601, Windows-949, EUC-KR.
   - Taiwan and Hong Kong: Big5, Big5-HKSCS, Windows-950.
 
-The WHATWG legacy labels follow the [Encoding Standard](https://encoding.spec.whatwg.org/#names-and-labels); the README lists [where they differ from other libraries](../README.md#supported-encodings).
+## Web labels
+
+These legacy labels use the Windows mappings of the [Encoding Standard](https://encoding.spec.whatwg.org/#names-and-labels), for both encoding and decoding:
+
+| Common labels | Encoding |
+| --- | --- |
+| `ascii`, `us-ascii`, `latin1`, `iso-8859-1` | Windows-1252 |
+| `latin5`, `iso-8859-9` | Windows-1254 |
+| `tis-620`, `iso-8859-11` | Windows-874 |
+| `gb2312`, `gb_2312-80`, `csgb2312`, `chinese` | GBK |
+
+So `iconv.decode(Uint8Array.of(0x80), 'ascii')` returns `€`, unlike Node.js `Buffer`'s `ascii` and `latin1`. Use `binary` for byte-preserving Latin-1, and `strict-ascii` for 7-bit ASCII: it decodes bytes above `0x7F` to `�`, or throws with `{ fatal: true }`.
+
+Labels reject non-ASCII characters; surrounding ASCII whitespace and letter case are accepted. Numeric code pages and lenient separator matching are iconv-lite extensions, not `TextDecoder` labels.
+
+## Numeric code pages
+
+Numeric labels keep their explicit encodings, as the number or with a `cp` prefix:
+
+| Code page | Encoding |
+| --- | --- |
+| `1200`, `1201` | UTF-16LE, UTF-16BE |
+| `12000`, `12001` | UTF-32LE, UTF-32BE |
+| `65000`, `65001` | UTF-7, UTF-8 |
+| `20127` | 7-bit ASCII (also `strict-ascii`, `cp367` and `ibm367`) |
+| `28591`, `28599` | ISO-8859-1, ISO-8859-9 |
+| `28601` | ISO-8859-11 |
+
+So `cp28591` decodes `0x80` to U+0080, while `iso-8859-1` decodes it to `€`. Likewise `cp936`, `windows-936` and `ms936` keep the CP936 table, while `gb2312` decodes the full GBK range. Code pages `1200`/`1201` and `12000`/`12001` use a fixed byte order, without the detection of `utf16` and `utf32`.
+
+## Encoding notes
+
+### UTF-16
+
+UTF-16LE and UTF-16BE use a fixed byte order. UTF-16 decodes by the BOM, or as UTF-16LE without one, as in the Encoding Standard; `defaultEncoding: 'utf-16be'` changes that. It encodes as UTF-16LE with a BOM; pass `addBOM: false` to omit it.
+
+### UTF-32
+
+UTF-32 decodes by the BOM, or by a heuristic on spaces without one, defaulting to UTF-32LE; `defaultEncoding: 'utf-32be'` changes the default for decoding and encoding. It encodes with a BOM; pass `addBOM: false` to omit it. Surrogate code points, values above U+10FFFF and truncated code units decode to `�`, or throw with `{ fatal: true }`. Encoding replaces an unpaired surrogate with `�`.
+
+### UTF-7
+
+UTF-7 ([RFC 2152](https://www.rfc-editor.org/rfc/rfc2152)) and UTF-7-IMAP ([RFC 3501](https://www.rfc-editor.org/rfc/rfc3501)) are meant for short 7-bit strings, such as mail headers and IMAP mailbox names; prefer UTF-8 for bulk text. The encoder leaves the optional "Set O" punctuation as ASCII. Ill-formed input decodes to `�`, and unpaired surrogates pass through. `fatal` is not supported.
+
+### EUC-JP
+
+Follows the [Encoding Standard](https://encoding.spec.whatwg.org/#euc-jp). Decoding supports ASCII, halfwidth katakana, JIS X 0208 and JIS X 0212. Encoding uses only JIS X 0208, so characters found only in JIS X 0212 encode as `?` or reach `invalidCharHandler`.
+
+### ISO-2022-JP
+
+The stateful 7-bit Japanese encoding common in email, following the [Encoding Standard](https://encoding.spec.whatwg.org/#iso-2022-jp).
+
+- Decoding supports ASCII, JIS X 0201 Roman and Katakana, and JIS X 0208 (`ESC $ @` and `ESC $ B`). Escape sequences may be split across chunks. Two escape sequences in a row decode to `�`, a WHATWG rule that prevents hiding content.
+- Encoding uses ASCII, JIS X 0201 Roman (for `¥` and `‾`) and JIS X 0208, and always ends in ASCII. Halfwidth katakana encode as fullwidth.
+- Mappings match EUC-JP and browsers. They differ from GNU iconv and Python for 6 characters: for example, `0x2141` decodes to U+FF5E (`～`), not U+301C (`〜`).
+
+## Sources
+
+Most single-byte encodings are generated from [node-iconv](https://github.com/bnoordhuis/node-iconv); thank you, Ben Noordhuis and the libiconv authors. Multibyte encodings are generated from [Unicode.org mappings](https://www.unicode.org/Public/MAPPINGS/) and the [Encoding Standard](https://encoding.spec.whatwg.org/); thank you, respective authors.
