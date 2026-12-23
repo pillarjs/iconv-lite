@@ -98,7 +98,8 @@ const registry = Object.entries(encodings).map(([name, value]) =>
   typeof value === "string" ? `  ${JSON.stringify(name)}: ${JSON.stringify(value)}` : `  ${name}`)
 fs.writeFileSync(path.join(import.meta.dirname, "..", destFileName),
   "// Generated data for sbcs codec. Don't edit manually. Regenerate using generation/gen-sbcs.ts script.\n" +
-    tables.map(name => `export const ${name} = ${JSON.stringify(encodings[name], undefined, "  ")}\n`).join("") +
+    "import type { SBCSDefinition } from \"./sbcs-codec.js\"\n" +
+    tables.map(name => `export const ${name}: SBCSDefinition = ${JSON.stringify(encodings[name], undefined, "  ")}\n`).join("") +
     "export default {\n" + registry.join(",\n") + "\n}")
 
 function generateCharsString (encoding: string) {

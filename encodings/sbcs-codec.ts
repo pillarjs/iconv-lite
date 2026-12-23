@@ -5,6 +5,9 @@ import { encodeAscii, NATIVE_UNITS_LENGTH } from "../lib/encoding.js"
 
 interface SBCSOptions { encodingName: string, type?: string, chars: string }
 
+/** A single-byte encoding: 256 characters, one per byte, or 128 for bytes 0x80–0xFF. */
+export interface SBCSDefinition { type: "_sbcs", chars: string }
+
 // Shorter strings are cheaper to encode in the table loop than to scan first.
 const ASCII_RUN_LENGTH = 64
 const NON_ASCII = /[\u0080-\uFFFF]/

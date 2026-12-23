@@ -1,27 +1,28 @@
 // Manually added data to be used by sbcs codec in addition to generated one.
+import type { SBCSDefinition } from "./sbcs-codec.js"
 
 // https://encoding.spec.whatwg.org/#x-user-defined
-export const xuserdefined = {
+export const xuserdefined: SBCSDefinition = {
   type: "_sbcs",
   chars: Array.from({ length: 128 }, (_, i) => String.fromCharCode(0xF780 + i)).join("")
 }
 
-export const maccenteuro = {
+export const maccenteuro: SBCSDefinition = {
   type: "_sbcs",
   chars: "ÄĀāÉĄÖÜáąČäčĆćéŹźĎíďĒēĖóėôöõúĚěü†°Ę£§•¶ß®©™ę¨≠ģĮįĪ≤≥īĶ∂∑łĻļĽľĹĺŅņŃ¬√ńŇ∆«»… ňŐÕőŌ–—“”‘’÷◊ōŔŕŘ‹›řŖŗŠ‚„šŚśÁŤťÍŽžŪÓÔūŮÚůŰűŲųÝýķŻŁżĢˇ"
 }
 
-export const cp808 = {
+export const cp808: SBCSDefinition = {
   type: "_sbcs",
   chars: "АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдежзийклмноп░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀рстуфхцчшщъыьэюяЁёЄєЇїЎў°∙·√№€■ "
 }
 
-export const mik = {
+export const mik: SBCSDefinition = {
   type: "_sbcs",
   chars: "АБВГДЕЖЗИЙКЛМНОПРСТУФХЦЧШЩЪЫЬЭЮЯабвгдежзийклмнопрстуфхцчшщъыьэюя└┴┬├─┼╣║╚╔╩╦╠═╬┐░▒▓│┤№§╗╝┘┌█▄▌▐▀αßΓπΣσµτΦΘΩδ∞φε∩≡±≥≤⌠⌡÷≈°∙·√ⁿ²■ "
 }
 
-export const cp720 = {
+export const cp720: SBCSDefinition = {
   type: "_sbcs",
   chars: "\x80\x81éâ\x84à\x86çêëèïî\x8d\x8e\x8f\x90\u0651\u0652ô¤ـûùءآأؤ£إئابةتثجحخدذرزسشص«»░▒▓│┤╡╢╖╕╣║╗╝╜╛┐└┴┬├─┼╞╟╚╔╩╦╠═╬╧╨╤╥╙╘╒╓╫╪┘┌█▄▌▐▀ضطظعغفµقكلمنهوىي≡\u064b\u064c\u064d\u064e\u064f\u0650≈°∙·√ⁿ²■\u00a0"
 }
