@@ -1,0 +1,74 @@
+# Options
+
+`encode()`, `decode()`, `getEncoder()`, `getDecoder()` and the stream functions accept the same options. Each encoder or decoder captures its options when it is created.
+
+## Unrepresentable characters
+
+### `defaultCharByte`
+
+The byte that replaces a character the target encoding can't represent, in table-based single-byte and multibyte encodings. It must be an integer from `0x00` to `0xFF`; the default is `0x3F` (`?`).
+
+```javascript
+iconv.encode('Hello 世界', 'windows-1252', { defaultCharByte: 0x21 }); // "Hello !!"
+```
+
+Single-byte encoders emit one byte per unrepresentable code point: `iconv.encode('🙂', 'windows-1252')` returns one `0x3F`. ISO-2022-JP accepts only ASCII bytes other than ESC, SO and SI.
+
+### `invalidCharHandler(char, index)`
+
+Runs when encoding would replace a character. `index` counts code points in the input of the current write. Its result decides what happens:
+
+| Handler result | Behavior |
+| --- | --- |
+| A string | Encode that text instead; `""` omits the character. |
+| `false` or `undefined` | Keep the default replacement bytes. |
+| `true` | Discard the current write and return `null`. |
+| Throw an error | Propagate the error to the caller or stream. |
+
+```javascript
+const replaced = iconv.encode('Hola 🙂', 'latin1', { invalidCharHandler: () => ':)' }); // "Hola :)"
+
+const checked = iconv.encode('Hello 世界', 'latin1', {
+  invalidCharHandler (char, index) {
+    console.warn(`Unsupported character ${char} at index ${index}`);
+    return true;
+  }
+}); // null
+```
+
+The replacement must be representable in the target encoding; otherwise, or for any other return value, the encoder throws a `TypeError`.
+
+The handler covers unmappable characters in single-byte and multibyte encodings, unpaired surrogates in UTF-8, UTF-16 and UTF-32, and characters above U+00FF in `binary`. CESU-8 and UTF-7 preserve unpaired surrogates and never call it. `hex` and `base64` reject the option.
+
+## Invalid encoded input
+
+### `fatal`
+
+Throw a `TypeError` on invalid input instead of inserting `�`. Supported by UTF-8, UTF-16, UTF-32, ISO-2022-JP and the table-based single-byte and multibyte encodings.
+
+```javascript
+iconv.decode(Uint8Array.of(0xAA), 'windows-1253'); // '\uFFFD'
+iconv.decode(Uint8Array.of(0xAA), 'windows-1253', { fatal: true }); // Throws TypeError.
+```
+
+A fatal single-byte decoder rejects the failing write and can still process a later valid write. Multibyte decoders keep the unread bytes of a failed write for the next write or `end()`.
+
+### `defaultCharUnicode`
+
+The text inserted for each decoding error, in table-based single-byte and multibyte encodings, ISO-2022-JP, CESU-8 and UTF-32. The default is `U+FFFD` (`�`); `""` omits invalid input. `fatal` takes precedence.
+
+```javascript
+iconv.decode(Uint8Array.of(0xAA), 'windows-1253', { defaultCharUnicode: '<invalid>' });
+```
+
+## Byte order marks
+
+- **`stripBOM`**: decoding strips the BOM by default. Pass `false` to keep it, or a function to be called when a BOM was found.
+- **`addBOM`**: encoding adds no BOM by default, except UTF-16 and UTF-32. Pass `true` to add one.
+- **`defaultEncoding`**: the byte order that UTF-16 and UTF-32 use without a BOM, such as `'utf-16be'`.
+
+To detect a UTF-8 BOM in other encodings, use [node-autodetect-decoder-stream](https://github.com/danielgindi/node-autodetect-decoder-stream).
+
+## Incremental encoding
+
+Encoders with an `invalidCharHandler` buffer a trailing high surrogate until the next nonempty write or `end()`, so a split surrogate pair is one character. Consume the bytes that `end()` returns. A handler that cancels during `write()` or `end()` makes `encode()` return `null`; in a stream, it drops the current chunk without ending the stream.
