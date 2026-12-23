@@ -2,7 +2,7 @@ import type { BuiltinEncoding } from "../encodings/index.js"
 import type { Codec, CodecOptions, ConstructorCodec, EncodingDefinitions, AddEncodingOptions } from "./encoding-registry.js"
 import * as bomHandling from "./bom-handling.js"
 import { createEncodeWebStream, createDecodeWebStream } from "./web-streams.js"
-import getEncodings from "../encodings/index.js"
+import internal from "../encodings/internal.js"
 import EncodingRegistry from "./encoding-registry.js"
 import { canonicalizeEncoding } from "./utils.js"
 
@@ -115,11 +115,16 @@ export interface WebIconv<Bytes extends Uint8Array = Uint8Array> extends Pick<Ic
 
 const MAX_CACHED_LABELS = 256
 
+function getInternalEncodings<Bytes extends Uint8Array> (): EncodingDefinitions<Bytes> {
+  return Object.assign(Object.create(null), internal)
+}
+
 // Each instance owns its backend, codec cache, settings and streaming API.
 export default class Iconv<Bytes extends Uint8Array = Uint8Array> {
   // A private field, not an own property replaced later: deleting an own property
   // would switch every instance to slow dictionary-mode property lookups.
   #backend: Backend<Bytes> | undefined
+  #getEncodings: () => EncodingDefinitions<Bytes>
   /** A cache of all loaded encoding definitions. */
   declare encodings: EncodingDefinitions<Bytes> | null
   /** A cache of initialized codec objects. */
@@ -134,9 +139,11 @@ export default class Iconv<Bytes extends Uint8Array = Uint8Array> {
   declare readonly toEncoding: Iconv<Bytes>["encode"]
   /** Legacy alias for {@link Iconv.decode}. */
   declare readonly fromEncoding: Iconv<Bytes>["decode"]
-  constructor (backend?: Backend<Bytes>) {
+  /** `getEncodings` creates the registry on first use; by default it holds only the internal codecs. */
+  constructor (backend?: Backend<Bytes>, getEncodings: () => EncodingDefinitions<Bytes> = getInternalEncodings) {
     // Load the registry on first use; DBCS table factories defer data allocation.
     this.encodings = null
+    this.#getEncodings = getEncodings
     this._codecDataCache = Object.create(null)
 
     // Preserve standalone calls through named exports and destructured methods.
@@ -211,7 +218,7 @@ export default class Iconv<Bytes extends Uint8Array = Uint8Array> {
 
   /** Registers codec definitions atomically. Repeating equivalent definitions is a no-op. */
   addEncoding (definitions: EncodingDefinitions<Bytes>, options?: AddEncodingOptions) {
-    const registry = this.encodings || getEncodings()
+    const registry = this.encodings || this.#getEncodings()
     const next = EncodingRegistry.extend(registry, definitions, options)
     this.encodings = next
     if (next !== registry) this._codecDataCache = Object.create(null)
@@ -245,7 +252,7 @@ export default class Iconv<Bytes extends Uint8Array = Uint8Array> {
 
   #resolveCodec (encoding: Encoding): Codec<Bytes> {
     if (!this.encodings) {
-      this.encodings = getEncodings()
+      this.encodings = this.#getEncodings()
     }
 
     // Canonicalize encoding name: strip all non-alphanumeric chars and appended year.

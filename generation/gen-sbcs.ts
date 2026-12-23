@@ -92,10 +92,14 @@ for (const encoding of ["macintosh", "x-mac-cyrillic"]) {
   encodings[encoding.replace(/-/g, "")] = { type: "_sbcs", chars }
 }
 
-// Write encodings.
+// Write encodings. Each table is a named export, so bundles that import one leave out the rest.
+const tables = Object.keys(encodings).filter(name => typeof encodings[name] !== "string")
+const registry = Object.entries(encodings).map(([name, value]) =>
+  typeof value === "string" ? `  ${JSON.stringify(name)}: ${JSON.stringify(value)}` : `  ${name}`)
 fs.writeFileSync(path.join(import.meta.dirname, "..", destFileName),
   "// Generated data for sbcs codec. Don't edit manually. Regenerate using generation/gen-sbcs.ts script.\n" +
-    "export default " + JSON.stringify(encodings, undefined, "  "))
+    tables.map(name => `export const ${name} = ${JSON.stringify(encodings[name], undefined, "  ")}\n`).join("") +
+    "export default {\n" + registry.join(",\n") + "\n}")
 
 function generateCharsString (encoding: string) {
   console.log("Generate encoding for " + encoding)

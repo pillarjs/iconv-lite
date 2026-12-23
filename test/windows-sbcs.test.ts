@@ -1,7 +1,7 @@
 import { expect } from "vitest"
 import utils from "./helpers/utils.js"
 import type { _sbcs as SBCSCodec } from "../encodings/sbcs-codec.js"
-import Iconv from "../lib/iconv.js"
+import Iconv from "./helpers/full-iconv.js"
 import indexes from "./wpt/data/whatwg-windows-indexes.json" with { type: "json" }
 const iconv = utils.requireIconv()
 

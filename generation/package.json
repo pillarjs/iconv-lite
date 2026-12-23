@@ -3,9 +3,10 @@
     "private": true,
     "version": "1.0.0",
     "scripts": {
-        "generate": "npm run generate:dbcs && npm run generate:sbcs",
+        "generate": "npm run generate:dbcs && npm run generate:sbcs && npm run generate:codecs",
         "generate:dbcs": "node gen-dbcs.ts",
-        "generate:sbcs": "node gen-sbcs.ts"
+        "generate:sbcs": "node gen-sbcs.ts",
+        "generate:codecs": "node gen-codecs.ts"
     },
     "devDependencies": {
         "iconv": "^2.3.5"

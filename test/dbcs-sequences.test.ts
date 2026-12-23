@@ -1,5 +1,5 @@
 import { expect } from "vitest"
-import Iconv from "../lib/iconv.js"
+import Iconv from "./helpers/full-iconv.js"
 import utils from "./helpers/utils.js"
 
 const defaultIconv = utils.requireIconv()

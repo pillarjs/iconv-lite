@@ -1,5 +1,5 @@
 import { expect } from "vitest"
-import Iconv from "../lib/iconv.js"
+import Iconv from "./helpers/full-iconv.js"
 import utils from "./helpers/utils.js"
 import indexes from "./wpt/data/whatwg-koi8-mac-indexes.json" with { type: "json" }
 const iconv = utils.requireIconv()

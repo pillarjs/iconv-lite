@@ -1,6 +1,6 @@
 import type { Backend, WebIconv, EncodeOptions, DecodeOptions, ConstructorCodec, CodecOptions, EncodingDefinitions } from "iconv-lite"
 import { expect } from "vitest"
-import Iconv from "../lib/iconv.js"
+import Iconv from "./helpers/full-iconv.js"
 import utils from "./helpers/utils.js"
 import * as utf7 from "../encodings/utf7.js"
 import dbcsData from "../encodings/dbcs-data.js"

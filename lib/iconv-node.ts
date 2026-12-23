@@ -1,7 +1,9 @@
 import type { TransformOptions } from "node:stream"
 import type { Backend, DecodeOptions, EncodeOptions, Encoding } from "./iconv.js"
+import type { EncodingDefinitions } from "./encoding-registry.js"
 import CoreIconv from "./iconv.js"
 import createStreams from "./streams.js"
+import getEncodings from "../encodings/index.js"
 import * as stream from "node:stream"
 
 /** The Node API derived from its implementation, excluding internal stream constructors. */
@@ -14,8 +16,8 @@ export default class NodeIconv<Bytes extends Uint8Array = Buffer> extends CoreIc
   declare IconvLiteDecoderStream: ReturnType<typeof createStreams>["IconvLiteDecoderStream"]
   /** @readonly Whether Node-style streams are enabled. */
   declare readonly supportsStreams: boolean
-  constructor (backend?: Backend<Bytes>) {
-    super(backend)
+  constructor (backend?: Backend<Bytes>, encodings: () => EncodingDefinitions<Bytes> = getEncodings) {
+    super(backend, encodings)
     const streams = createStreams(stream)
     this.IconvLiteEncoderStream = streams.IconvLiteEncoderStream
     this.IconvLiteDecoderStream = streams.IconvLiteDecoderStream

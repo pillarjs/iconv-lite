@@ -150,6 +150,7 @@ A `perf:` change states measured numbers, never estimates: run `npm run test:per
 Generated; never edit by hand. Change the generator and re-run it:
 
 - `encodings/tables/*.ts` and `encodings/sbcs-data-generated.ts`, from `generation/` (`npm run generate`).
+- `lib/index-codecs.ts`, from `generation/gen-codecs.ts`, after any change to the built-in registry.
 - `test/tables/sbcs-data.json`, from `generation/gen-sbcs-test.ts`.
 - `test/wpt/data/**`, from `test/wpt/gen-indexes.ts`.
 - `test/wpt/upstream/**`, vendored from WPT by `test/wpt/update.ts`; the revision is in `test/wpt/UPSTREAM_COMMIT`. Keep it byte-identical to upstream (`.gitattributes` forces LF).

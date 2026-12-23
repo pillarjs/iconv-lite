@@ -26,8 +26,8 @@ Use the default export for the conversion API and pass settings through options.
 Functions are also available as named exports, for example
 `import { encode, decode } from 'iconv-lite'`.
 
-The public package entry points are `iconv-lite`, `iconv-lite/web`, and
-`iconv-lite/encodings/*.js`.
+The public package entry points are `iconv-lite`, `iconv-lite/web`,
+`iconv-lite/codecs`, and `iconv-lite/encodings/*.js`.
 
 ### Basic API
 
@@ -185,6 +185,30 @@ and `supportsStreams` belong to the Node entry point.
 
 DBCS table modules are imported with the library, but their arrays and codec
 lookup tables are initialized and cached only when the corresponding encoding is used.
+
+### Smaller bundles
+
+`iconv-lite` and `iconv-lite/web` bundle every built-in encoding (about 90 kB
+minified and Brotli-compressed), because the encoding is a label chosen at runtime.
+When the encodings are known in advance, import them from `iconv-lite/codecs`,
+and bundlers leave out the rest: about 6 kB for UTF-8, 8 kB for Windows-1252
+and 26 kB for GBK.
+
+```javascript
+import * as codecs from 'iconv-lite/codecs';
+
+const text = codecs.gbk.decode(bytes);
+const encoded = codecs.windows1252.encode('Olá', { defaultCharByte: 0x3F });
+const stream = codecs.shiftjis.decodeWebStream();
+```
+
+Each codec has `encode()`, `decode()`, `getEncoder()`, `getDecoder()`,
+`encodeWebStream()` and `decodeWebStream()`, which take the same options as the
+label-based functions. Codecs are named by their WHATWG name without punctuation,
+such as `utf8`, `utf16le`, `shiftjis`, `euckr`, `big5`, `iso88592` and
+`xmaccyrillic`, and by their iconv-lite name otherwise, such as `cp437` and `utf7`.
+Aliases are not exported: `latin1` and `ascii` are `windows1252` on the web.
+They use the Web backend and return `Uint8Array`, also in Node.js.
 
 ### Streaming API
 
