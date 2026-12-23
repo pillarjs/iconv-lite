@@ -3,6 +3,7 @@
     "target": "ES2022",
     "lib": [
       "ES2024",
+      "ESNext.TypedArrays",
       "DOM"
     ],
     "module": "NodeNext",
