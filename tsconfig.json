@@ -14,6 +14,9 @@
       "iconv-lite/web": [
         "./lib/index-web.ts"
       ],
+      "iconv-lite/codecs": [
+        "./lib/index-codecs.ts"
+      ],
       "iconv-lite/encodings/*.js": [
         "./encodings/*.ts"
       ]

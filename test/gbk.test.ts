@@ -1,6 +1,6 @@
 import type { _dbcs as DBCSCodec } from "../encodings/dbcs-codec.js"
 import { expect } from "vitest"
-import Iconv from "../lib/iconv.js"
+import Iconv from "./helpers/full-iconv.js"
 import utils from "./helpers/utils.js"
 import encoderTable from "./helpers/gb18030-encoder-table.js"
 const iconv = utils.requireIconv()

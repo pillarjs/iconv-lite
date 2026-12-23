@@ -1,4 +1,4 @@
-import Iconv from "../lib/iconv.js"
+import Iconv from "./helpers/full-iconv.js"
 import type { Backend } from "iconv-lite"
 import assert from "assert"
 import fs from "fs"

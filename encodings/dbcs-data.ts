@@ -1,10 +1,10 @@
 import big5Added from "./tables/big5-added.js"
-import cp936 from "./tables/cp936.js"
-import cp949 from "./tables/cp949.js"
-import cp950 from "./tables/cp950.js"
+import cp936Table from "./tables/cp936.js"
+import cp949Table from "./tables/cp949.js"
+import cp950Table from "./tables/cp950.js"
 import gb18030Ranges from "./tables/gb18030-ranges.js"
 import gbkAdded from "./tables/gbk-added.js"
-import shiftjis from "./tables/shiftjis.js"
+import shiftjisTable from "./tables/shiftjis.js"
 
 // The WHATWG gb18030 encoder side table. It is asymmetric with index gb18030:
 // it preserves the GB18030-2005 two-byte encodings of these PUA code points,
@@ -43,6 +43,65 @@ for (const [code, bytes] of Object.entries(gb18030EncoderTable)) {
 // Description of supported double byte encodings and aliases.
 // Table factories allocate and cache their data only when a codec needs it.
 
+export const shiftjis = {
+  type: "_dbcs",
+  table: shiftjisTable,
+  leadBytes: [[0x81, 0x9F], [0xE0, 0xFC]],
+  // The WHATWG encoder maps U+2212 to U+FF0D (https://encoding.spec.whatwg.org/#shift_jis-encoder).
+  encodeAdd: { "\u00a5": 0x5C, "\u203E": 0x7E, "\u2212": 0x817C },
+  encodeSkipVals: [{ from: 0xED40, to: 0xF9FC }]
+}
+
+export const cp936 = {
+  type: "_dbcs",
+  table: cp936Table
+}
+
+export const gbk = {
+  type: "_dbcs",
+  table: function () { return [cp936Table(), gbkAdded()] },
+  gb18030Decode: gb18030Ranges,
+  // U+E7C7 only has the GB18030 four-byte code 8135F437, which GBK does not
+  // encode (https://encoding.spec.whatwg.org/#gb18030-encoder). It still decodes.
+  encodeSkipVals: [0x8135F437],
+  encodeAdd: gbkEncoderTable
+}
+
+export const gb18030 = {
+  type: "_dbcs",
+  table: function () { return [cp936Table(), gbkAdded()] },
+  gb18030: gb18030Ranges,
+  gb18030EncoderTable,
+  encodeSkipVals: [0x80],
+  encodeAdd: { "€": 0xA2E3 }
+}
+
+export const cp949 = {
+  type: "_dbcs",
+  table: cp949Table,
+  leadBytes: [[0x81, 0xFE]]
+}
+
+export const cp950 = {
+  type: "_dbcs",
+  table: cp950Table,
+  // Same choice as Big5 below: https://www.unicode.org/Public/MAPPINGS/VENDORS/MICSFT/WindowsBestFit/bestfit950.txt
+  encodeSkipVals: [0xa2a4, 0xa2a5, 0xa2a7, 0xa2a6, 0xa2cc, 0xa2ce]
+}
+
+export const big5hkscs = {
+  type: "_dbcs",
+  leadBytes: [[0x81, 0xFE]],
+  table: function () { return [cp950Table(), big5Added()] },
+  encodeSkipVals: [
+    // Step 1 of https://encoding.spec.whatwg.org/#index-big5-pointer: never encode to HKSCS codes with a lead below 0xA1.
+    { from: 0x8140, to: 0xA0FE },
+
+    // Step 2 of https://encoding.spec.whatwg.org/#index-big5-pointer: Use last pointer for U+2550, U+255E, U+2561, U+256A, U+5341, or U+5345
+    0xa2a4, 0xa2a5, 0xa2a7, 0xa2a6, 0xa2cc, 0xa2ce
+  ]
+}
+
 export default {
 
   // == Japanese/ShiftJIS ====================================================
@@ -77,14 +136,7 @@ export default {
   //
   // Overall, it seems that it's a mess :( http://www8.plala.or.jp/tkubota1/unicode-symbols-map2.html
 
-  shiftjis: {
-    type: "_dbcs",
-    table: shiftjis,
-    leadBytes: [[0x81, 0x9F], [0xE0, 0xFC]],
-    // The WHATWG encoder maps U+2212 to U+FF0D (https://encoding.spec.whatwg.org/#shift_jis-encoder).
-    encodeAdd: { "\u00a5": 0x5C, "\u203E": 0x7E, "\u2212": 0x817C },
-    encodeSkipVals: [{ from: 0xED40, to: 0xF9FC }]
-  },
+  shiftjis,
   csshiftjis: "shiftjis",
   mskanji: "shiftjis",
   sjis: "shiftjis",
@@ -114,21 +166,10 @@ export default {
   windows936: "cp936",
   ms936: "cp936",
   936: "cp936",
-  cp936: {
-    type: "_dbcs",
-    table: cp936
-  },
+  cp936,
 
   // GBK (~22000 chars) is an extension of CP936 that added user-mapped chars and some other.
-  gbk: {
-    type: "_dbcs",
-    table: function () { return [cp936(), gbkAdded()] },
-    gb18030Decode: gb18030Ranges,
-    // U+E7C7 only has the GB18030 four-byte code 8135F437, which GBK does not
-    // encode (https://encoding.spec.whatwg.org/#gb18030-encoder). It still decodes.
-    encodeSkipVals: [0x8135F437],
-    encodeAdd: gbkEncoderTable
-  },
+  gbk,
   xgbk: "gbk",
   isoir58: "gbk",
 
@@ -137,25 +178,14 @@ export default {
   // http://icu-project.org/docs/papers/gb18030.html
   // http://source.icu-project.org/repos/icu/data/trunk/charset/data/xml/gb-18030-2000.xml
   // http://www.khngai.com/chinese/charmap/tblgbk.php?page=0
-  gb18030: {
-    type: "_dbcs",
-    table: function () { return [cp936(), gbkAdded()] },
-    gb18030: gb18030Ranges,
-    gb18030EncoderTable,
-    encodeSkipVals: [0x80],
-    encodeAdd: { "€": 0xA2E3 }
-  },
+  gb18030,
 
   // == Korean ===============================================================
   // EUC-KR, KS_C_5601 and KS X 1001 are exactly the same.
   windows949: "cp949",
   ms949: "cp949",
   949: "cp949",
-  cp949: {
-    type: "_dbcs",
-    table: cp949,
-    leadBytes: [[0x81, 0xFE]]
-  },
+  cp949,
 
   cseuckr: "cp949",
   csksc56011987: "cp949",
@@ -192,27 +222,11 @@ export default {
   windows950: "cp950",
   ms950: "cp950",
   950: "cp950",
-  cp950: {
-    type: "_dbcs",
-    table: cp950,
-    // Same choice as Big5 below: https://www.unicode.org/Public/MAPPINGS/VENDORS/MICSFT/WindowsBestFit/bestfit950.txt
-    encodeSkipVals: [0xa2a4, 0xa2a5, 0xa2a7, 0xa2a6, 0xa2cc, 0xa2ce]
-  },
+  cp950,
 
   // Big5 has many variations and is an extension of cp950. We use Encoding Standard's as a consensus.
   big5: "big5hkscs",
-  big5hkscs: {
-    type: "_dbcs",
-    leadBytes: [[0x81, 0xFE]],
-    table: function () { return [cp950(), big5Added()] },
-    encodeSkipVals: [
-      // Step 1 of https://encoding.spec.whatwg.org/#index-big5-pointer: never encode to HKSCS codes with a lead below 0xA1.
-      { from: 0x8140, to: 0xA0FE },
-
-      // Step 2 of https://encoding.spec.whatwg.org/#index-big5-pointer: Use last pointer for U+2550, U+255E, U+2561, U+256A, U+5341, or U+5345
-      0xa2a4, 0xa2a5, 0xa2a7, 0xa2a6, 0xa2cc, 0xa2ce
-    ]
-  },
+  big5hkscs,
 
   cnbig5: "big5hkscs",
   csbig5: "big5hkscs",

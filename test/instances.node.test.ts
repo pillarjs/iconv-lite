@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import Iconv from "../lib/iconv.js"
+import Iconv from "./helpers/full-iconv.js"
 import NodeIconv from "../lib/iconv-node.js"
 import nodeBackend from "../backends/node.js"
 import webBackend from "../backends/web.js"

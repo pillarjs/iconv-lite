@@ -1,6 +1,6 @@
 import { expect } from "vitest"
 import type { _sbcs as SBCSCodec } from "../encodings/sbcs-codec.js"
-import Iconv from "../lib/iconv.js"
+import Iconv from "./helpers/full-iconv.js"
 import utils from "./helpers/utils.js"
 import indexes from "./wpt/data/whatwg-windows-indexes.json" with { type: "json" }
 

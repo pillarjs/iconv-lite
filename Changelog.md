@@ -16,6 +16,8 @@
 
 ### 🚀 Improvements
 
+- Add `iconv-lite/codecs`, which exports one codec per built-in encoding, such as `codecs.gbk.decode(bytes)` and `codecs.utf8.encode(text)`. Bundlers include only the codecs an application imports: about 6 kB for UTF-8, 8 kB for Windows-1252 and 26 kB for GBK, instead of about 90 kB for `iconv-lite/web`, minified and Brotli-compressed.
+
 - Speed up UTF-7 and UTF-7-IMAP for short text, their main use. On Node.js, 6–12 characters encode about 4–14x faster, because output uses pooled buffers and UTF-7-IMAP no longer joins two results. Input shorter than 64 bytes decodes about 1.2–1.6x faster on both backends. Output buffers also reserve less memory: at most 3 bytes per character in UTF-7 and 4 in UTF-7-IMAP, instead of 5.
 
 - Decode short text much faster on both backends. With single-byte, double-byte and EUC-JP codecs, text of 33–63 characters decodes about 4–11x faster. Double-byte and Japanese text gains from about 17 characters. These decoders, and ISO-2022-JP at about 2–3x, now share one buffer instead of allocating an `ArrayBuffer` per call.

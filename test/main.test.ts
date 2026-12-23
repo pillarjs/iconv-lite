@@ -1,7 +1,7 @@
 import whatwgAliases from "../encodings/whatwg-aliases.js"
 import { expect } from "vitest"
 import utils from "./helpers/utils.js"
-import Iconv from "../lib/iconv.js"
+import Iconv from "./helpers/full-iconv.js"
 import getEncodings from "../encodings/index.js"
 import { canonicalizeEncoding } from "../lib/utils.js"
 
