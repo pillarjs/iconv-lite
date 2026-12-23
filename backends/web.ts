@@ -1,4 +1,3 @@
-import type { NativeUint8Array, NativeUint8ArrayConstructor } from "../lib/byte-array-types.js"
 // NOTE: This backend uses TextDecoder class.
 // NOTE: Web backend differs from Node in handling invalid surrogates when decoding to strings in rawCharsToResult() function.
 //   Node passes them through unchanged, web backend (actually TextDecoder) replaces them with '�'. I haven't found a
@@ -35,12 +34,12 @@ export default {
   decodeBytes (bytes, encoding) {
     if (encoding === "ascii") return utf8Decoder.decode(bytes)
     if (encoding === "hex") {
-      if (typeof (bytes as NativeUint8Array).toHex === "function") return (bytes as NativeUint8Array).toHex()
+      if (typeof bytes.toHex === "function") return bytes.toHex()
       let result = ""
       for (const byte of bytes) result += HEX_BYTES[byte]
       return result
     }
-    if (encoding === "base64" && typeof (bytes as NativeUint8Array).toBase64 === "function") return (bytes as NativeUint8Array).toBase64()
+    if (encoding === "base64" && typeof bytes.toBase64 === "function") return bytes.toBase64()
     const binary = bytesToBinaryString(bytes)
     return encoding === "base64" ? btoa(binary) : binary
   },
@@ -135,8 +134,8 @@ function hexValue (code: number) {
 function hexToBytes (str: string) {
   // Native parsing pays off on larger inputs and requires valid pairs.
   // Keep the forgiving path for short strings and malformed input.
-  if (str.length >= 128 && typeof (Uint8Array as NativeUint8ArrayConstructor).fromHex === "function" && str.length % 2 === 0 && !/[^0-9a-f]/i.test(str)) {
-    return (Uint8Array as NativeUint8ArrayConstructor).fromHex(str)
+  if (str.length >= 128 && typeof Uint8Array.fromHex === "function" && str.length % 2 === 0 && !/[^0-9a-f]/i.test(str)) {
+    return Uint8Array.fromHex(str)
   }
   const bytes = new Uint8Array(Math.floor(str.length / 2))
   let length = 0
@@ -152,8 +151,8 @@ function hexToBytes (str: string) {
 function base64ToBytes (str: string) {
   // Avoid native-call and validation overhead on short strings. Larger, complete
   // standard-alphabet quads can use the native decoder; keep the forgiving fallback.
-  if (str.length >= 1024 && typeof (Uint8Array as NativeUint8ArrayConstructor).fromBase64 === "function" && str.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(str)) {
-    return (Uint8Array as NativeUint8ArrayConstructor).fromBase64(str)
+  if (str.length >= 1024 && typeof Uint8Array.fromBase64 === "function" && str.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(str)) {
+    return Uint8Array.fromBase64(str)
   }
   // Match the forgiving Buffer decoder: accept both alphabets, skip invalid
   // characters, stop at padding and ignore any incomplete final sextet.

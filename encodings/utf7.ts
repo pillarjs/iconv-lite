@@ -1,4 +1,3 @@
-import type { NativeUint8Array, NativeUint8ArrayConstructor } from "../lib/byte-array-types.js"
 import type { Backend, WebIconv, EncodeOptions, DecodeOptions } from "../lib/iconv.js"
 
 // UTF-7 (https://www.rfc-editor.org/rfc/rfc2152) and UTF-7-IMAP
@@ -65,7 +64,7 @@ const TEXT_DECODER_MIN_UNITS = 64
 // Like utf16leDecoder, only for runs without surrogates.
 const utf16beDecoder = new TextDecoder("utf-16be", { ignoreBOM: true })
 // Node 25+ and modern browsers.
-const HAS_FROM_BASE64 = typeof (Uint8Array as NativeUint8ArrayConstructor).fromBase64 === "function"
+const HAS_FROM_BASE64 = typeof Uint8Array.fromBase64 === "function"
 // Above this, fromBase64 beats atob.
 const FROM_BASE64_MIN_UNITS = 128
 // Below this, an inline decode beats the setup of atob and TextDecoder.
@@ -89,7 +88,7 @@ const asciiEncoder = new TextEncoder()
 const DIRECT_BULK_MIN = 16
 
 // Node 25+ and modern browsers.
-const HAS_TO_BASE64 = typeof (Uint8Array.prototype as NativeUint8Array).toBase64 === "function"
+const HAS_TO_BASE64 = typeof Uint8Array.prototype.toBase64 === "function"
 // Above this, toBase64 beats the bit accumulator.
 const TO_BASE64_MIN_UNITS = 64
 // Reused UTF-16BE input for toBase64; grows lazily.
@@ -123,7 +122,7 @@ function encodeBase64Run (str: string, from: number, to: number, out: Uint8Array
     }
     out[pos++] = PLUS
     const view = byteCount === base64Scratch.length ? base64Scratch : base64Scratch.subarray(0, byteCount)
-    pos += asciiEncoder.encodeInto((view as NativeUint8Array).toBase64({ omitPadding: true }), out.subarray(pos)).written
+    pos += asciiEncoder.encodeInto(view.toBase64({ omitPadding: true }), out.subarray(pos)).written
     out[pos++] = MINUS
     return pos
   }
@@ -348,7 +347,7 @@ class Utf7Decoder {
 
     // Long runs: native from Base64 to string, unless a surrogate needs pairing by hand.
     if (HAS_FROM_BASE64 && ((std.length * 3) >> 3) >= FROM_BASE64_MIN_UNITS) {
-      const bytes = (Uint8Array as NativeUint8ArrayConstructor).fromBase64(std, { lastChunkHandling: "loose" })
+      const bytes = Uint8Array.fromBase64(std, { lastChunkHandling: "loose" })
       const unitCount = bytes.length >> 1
       let hasSurrogate = false
       for (let bytePos = 0; bytePos < unitCount * 2; bytePos += 2) {
