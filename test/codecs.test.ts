@@ -1,4 +1,4 @@
-import assert from "node:assert/strict"
+import { expect } from "vitest"
 import * as codecs from "iconv-lite/codecs"
 import web from "iconv-lite/web"
 import getEncodings from "iconv-lite/encodings/index.js"
@@ -13,17 +13,17 @@ describe("iconv-lite/codecs", function () {
   it("exports one codec for every codec in the registry", function () {
     const registry = getEncodings()
     const expected = Object.keys(registry).filter(key => typeof registry[key] !== "string" && !key.startsWith("_"))
-    assert.deepEqual(named.map(([name]) => keys[name] ?? name).sort(), expected.sort())
+    expect(named.map(([name]) => keys[name] ?? name).sort()).toStrictEqual(expected.sort())
   })
 
   it("converts like the registered label on the Web backend", function () {
     for (const [name, codec] of named) {
       const label = keys[name] ?? name
       const bytes = codec.encode(sample)
-      assert.equal(bytes.constructor, Uint8Array, name)
-      assert.deepEqual(bytes, web.encode(sample, label), name)
-      assert.equal(codec.decode(allBytes), web.decode(allBytes, label), name)
-      assert.equal(codec.decode(bytes, { stripBOM: false }), web.decode(bytes, label, { stripBOM: false }), name)
+      expect(bytes.constructor, name).toBe(Uint8Array)
+      expect(bytes, name).toStrictEqual(web.encode(sample, label))
+      expect(codec.decode(allBytes), name).toBe(web.decode(allBytes, label))
+      expect(codec.decode(bytes, { stripBOM: false }), name).toBe(web.decode(bytes, label, { stripBOM: false }))
     }
   })
 
@@ -32,22 +32,22 @@ describe("iconv-lite/codecs", function () {
       const encoder = codec.getEncoder()
       const decoder = codec.getDecoder()
       // Also valid base64 and hex.
-      assert.equal(decoder.write(encoder.write("abcd")) + (decoder.end() ?? ""), "abcd", name)
-      assert(codec.encodeWebStream() instanceof TransformStream, name)
-      assert(codec.decodeWebStream() instanceof TransformStream, name)
+      expect(decoder.write(encoder.write("abcd")) + (decoder.end() ?? ""), name).toBe("abcd")
+      expect(codec.encodeWebStream(), name).toBeInstanceOf(TransformStream)
+      expect(codec.decodeWebStream(), name).toBeInstanceOf(TransformStream)
     }
     const stream = codecs.gbk.decodeWebStream()
     const writer = stream.writable.getWriter()
     const written = writer.write(codecs.gbk.encode("中文")).then(() => writer.close())
-    assert.deepEqual(await stream.readable.getReader().read(), { done: false, value: "中文" })
+    expect(await stream.readable.getReader().read()).toStrictEqual({ done: false, value: "中文" })
     await written
   })
 
   it("passes options through", function () {
-    assert.deepEqual(codecs.windows1252.encode("a中", { defaultCharByte: 0x2A }), Uint8Array.of(0x61, 0x2A))
-    assert.equal(codecs.windows1252.encode("a中", { invalidCharHandler: () => true }), null)
-    assert.throws(() => codecs.utf8.decode(Uint8Array.of(0xFF), { fatal: true }), TypeError)
-    assert.deepEqual(codecs.utf16le.encode("a", { addBOM: true }), Uint8Array.of(0xFF, 0xFE, 0x61, 0x00))
-    assert.equal(codecs.utf16.decode(Uint8Array.of(0x00, 0x61), { defaultEncoding: "utf-16be" }), "a")
+    expect(codecs.windows1252.encode("a中", { defaultCharByte: 0x2A })).toStrictEqual(Uint8Array.of(0x61, 0x2A))
+    expect(codecs.windows1252.encode("a中", { invalidCharHandler: () => true })).toBeNull()
+    expect(() => codecs.utf8.decode(Uint8Array.of(0xFF), { fatal: true })).toThrow(TypeError)
+    expect(codecs.utf16le.encode("a", { addBOM: true })).toStrictEqual(Uint8Array.of(0xFF, 0xFE, 0x61, 0x00))
+    expect(codecs.utf16.decode(Uint8Array.of(0x00, 0x61), { defaultEncoding: "utf-16be" })).toBe("a")
   })
 })
