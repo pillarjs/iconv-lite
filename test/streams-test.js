@@ -242,6 +242,24 @@ describe("Streaming mode", function () {
     output: "a�"
   }))
 
+  it("Decoding of a split surrogate pair keeps the rest of the chunk (gb18030)", checkDecodeStream({
+    encoding: "gb18030",
+    input: [[0x94, 0x39, 0xfc], [0x36, 0x61, 0x62]],
+    output: "😀ab"
+  }))
+
+  it("Decoding of a split surrogate pair keeps the rest of the chunk (big5)", checkDecodeStream({
+    encoding: "big5",
+    input: [[0x87], [0x61, 0x61, 0x62]],
+    output: "𡩣ab"
+  }))
+
+  it("Decoding of a split invalid sequence keeps the rest of the chunk (shift_jis)", checkDecodeStream({
+    encoding: "shift_jis",
+    input: [[0x81], [0x0a, 0x61]],
+    output: "�\na"
+  }))
+
   it("Decoding of uneven length buffers from UTF-16LE", checkDecodeStream({
     encoding: "UTF-16LE",
     input: [[0x61], [0x0]],
