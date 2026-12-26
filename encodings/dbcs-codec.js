@@ -433,7 +433,8 @@ function DBCSDecoder (options, codec) {
 }
 
 DBCSDecoder.prototype.write = function (buf) {
-  var newBuf = Buffer.alloc(buf.length * 2)
+  // Bytes kept from the previous chunk can produce characters too.
+  var newBuf = Buffer.alloc((this.prevBytes.length + buf.length) * 2)
   var nodeIdx = this.nodeIdx
   var prevBytes = this.prevBytes; var prevOffset = this.prevBytes.length
   var seqStart = -this.prevBytes.length // idx of the start of current parsed sequence.

@@ -1,3 +1,11 @@
+## Unreleased
+
+### 🐞 Bug fixes
+
+* Fix lost characters when a multibyte sequence is split across chunks
+
+    When decoding a stream in a multibyte encoding (such as GB18030, Big5 or Shift_JIS), the last character of a chunk could be dropped if the previous chunk ended inside a surrogate pair or an invalid sequence. Whole-buffer `decode` was unaffected.
+
 ## 0.7.3
 
 ### 🚀 Improvements
