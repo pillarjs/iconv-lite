@@ -6,9 +6,9 @@ import backend from "../backends/web.js"
 /** The conversion API of one encoding, from `iconv-lite/codecs`. */
 export interface NamedCodec extends Pick<Converter<Uint8Array, []>, keyof CodecMethods> {}
 
-// NamedCodec without overloads, so the generated codecs need no parameter types. Only an
+// NamedCodec without overloads, so codec() needs no parameter types. Only an
 // invalidCharHandler can cancel encoding, so NamedCodec's overloads narrow the non-null results back.
-export interface CodecMethods<Args extends [] | [label: string] = []> {
+interface CodecMethods<Args extends [] | [label: string] = []> {
   encode(str: string, ...args: [...Args, options?: EncodeOptions]): Uint8Array;
   decode(bytes: Uint8Array, ...args: [...Args, options?: DecodeOptions]): string;
   getEncoder(...args: [...Args, options?: EncodeOptions]): EncoderStream<Uint8Array, false>;
@@ -37,12 +37,25 @@ class CodecRunner extends Converter<Uint8Array> {
 
 const runners = new WeakMap<object, CodecRunner>()
 
-/** Returns the runner for `definitions`, created on first use; importing a codec runs no code. */
-export function use (definitions: object) {
+// Returns the runner for `definitions`, created on first use.
+function use (definitions: object) {
   let runner = runners.get(definitions)
   if (!runner) {
     runner = new CodecRunner(definitions as EncodingDefinitions<Uint8Array>)
     runners.set(definitions, runner)
   }
   return runner as unknown as CodecMethods<[label: string]>
+}
+
+/** Creates the codec that converts `label` with `definitions`. */
+// It has no side effects, so bundlers that analyze function bodies drop the codecs an application doesn't import.
+export function codec (definitions: object, label: string): NamedCodec {
+  return {
+    encode: (s, o) => use(definitions).encode(s, label, o),
+    decode: (b, o) => use(definitions).decode(b, label, o),
+    getEncoder: o => use(definitions).getEncoder(label, o),
+    getDecoder: o => use(definitions).getDecoder(label, o),
+    encodeWebStream: o => use(definitions).encodeWebStream(label, o),
+    decodeWebStream: o => use(definitions).decodeWebStream(label, o)
+  } satisfies CodecMethods
 }

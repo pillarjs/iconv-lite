@@ -14,7 +14,7 @@ export default [
     modifyRolldownConfig: config => ({ ...config, platform: "node" })
   },
   {
-    // Each codec must stay an object literal, so an application bundles only the codecs it imports.
+    // codec() must stay free of side effects, so an application bundles only the codecs it imports.
     name: "UTF-8 codec bundle (Brotli)",
     path: "dist/lib/index-codecs.js",
     import: "{ utf8 }",
@@ -29,15 +29,15 @@ export default [
   {
     name: "All codecs bundle (Brotli)",
     path: "dist/lib/index-codecs.js",
-    limit: "86.1 kB"
+    limit: "84.2 kB"
   },
   {
-    // Generated code: six methods per codec are published even when bundlers drop them.
+    // Generated code, published whole even when bundlers drop the codecs.
     name: "Published codecs module",
     path: "dist/lib/index-codecs.js",
     rolldown: false,
     brotli: false,
-    limit: "50 kB"
+    limit: "9.3 kB"
   },
   {
     name: "All encodings bundle (Brotli)",
@@ -56,6 +56,6 @@ export default [
     path: "dist/**/*",
     rolldown: false,
     brotli: false,
-    limit: "474.9 kB"
+    limit: "434.8 kB"
   }
 ] satisfies SizeLimitConfig
