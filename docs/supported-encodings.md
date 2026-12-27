@@ -61,7 +61,7 @@ UTF-32 decodes by the BOM, or by a heuristic on spaces without one, defaulting t
 
 ### UTF-7
 
-UTF-7 ([RFC 2152](https://www.rfc-editor.org/rfc/rfc2152)) and UTF-7-IMAP ([RFC 3501](https://www.rfc-editor.org/rfc/rfc3501)) are meant for short 7-bit strings, such as mail headers and IMAP mailbox names; prefer UTF-8 for bulk text. The encoder leaves the optional "Set O" punctuation as ASCII. Ill-formed input decodes to `�`, and unpaired surrogates pass through. `fatal` is not supported.
+UTF-7 ([RFC 2152](https://www.rfc-editor.org/rfc/rfc2152)) and UTF-7-IMAP ([RFC 3501](https://www.rfc-editor.org/rfc/rfc3501)) are meant for short 7-bit strings, such as mail headers and IMAP mailbox names; prefer UTF-8 for bulk text. The encoder leaves the optional "Set O" punctuation as ASCII. Ill-formed input decodes to `�`, and unpaired surrogates pass through; with `fatal`, both throw.
 
 ### EUC-JP
 

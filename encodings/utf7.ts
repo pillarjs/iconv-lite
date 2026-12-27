@@ -71,6 +71,7 @@ const FROM_BASE64_MIN_UNITS = 128
 const SMALL_RUN_MAX_UNITS = 40
 
 const NON_ASCII = /[\u0080-\uffff]/g
+const HIGH_SURROGATE_AT_END = /[\uD800-\uDBFF]$/
 
 // Bounds the argument count of String.fromCharCode.apply().
 const CHARS_CHUNK = 8192
@@ -150,7 +151,7 @@ class Utf7Codec {
   }
 
   createDecoder (options: DecodeOptions | undefined, iconv: WebIconv) {
-    return new Utf7Decoder("+", INV, false, iconv.backend)
+    return new Utf7Decoder("+", INV, false, !!options?.fatal, iconv.backend)
   }
 
   get bomAware () { return true }
@@ -162,7 +163,7 @@ class Utf7IMAPCodec {
   }
 
   createDecoder (options: DecodeOptions | undefined, iconv: WebIconv) {
-    return new Utf7Decoder("&", INV_IMAP, true, iconv.backend)
+    return new Utf7Decoder("&", INV_IMAP, true, !!options?.fatal, iconv.backend)
   }
 
   get bomAware () { return true }
@@ -307,17 +308,44 @@ class Utf7Decoder {
   declare pending: string
   declare sawBase64: boolean
   declare units: Uint16Array<ArrayBuffer>
+  #fatal: boolean
+  #highSurrogate: string
 
-  constructor (shiftIn: string, inv: Int8Array, imap: boolean, backend: Backend) {
+  constructor (shiftIn: string, inv: Int8Array, imap: boolean, fatal: boolean, backend: Backend) {
     this.backend = backend
     this.shiftIn = shiftIn
     this.inv = inv
     this.imap = imap
+    this.#fatal = fatal
+    this.#highSurrogate = "" // With fatal: a high surrogate whose pair may come in the next write.
 
     this.inBase64 = false
     this.pending = "" // Base64 carried from the previous chunk, fewer than 8 characters.
     this.sawBase64 = false // Whether the current run has had any Base64 char (vs the "+-" literal).
     this.units = new Uint16Array(0) // Reused across runs; grows lazily.
+  }
+
+  // A fatal error drops the carried run: it belongs to the run that failed.
+  #invalid () {
+    if (this.#fatal) {
+      this.inBase64 = false
+      this.pending = ""
+      this.sawBase64 = false
+      this.#highSurrogate = ""
+      throw new TypeError("Invalid UTF-7 sequence")
+    }
+    return "\uFFFD"
+  }
+
+  // With fatal, unpaired surrogates are errors too, as in UTF-16.
+  #checkSurrogates (result: string, final: boolean) {
+    result = this.#highSurrogate + result
+    this.#highSurrogate = ""
+    if (!final && HIGH_SURROGATE_AT_END.test(result)) {
+      this.#highSurrogate = result.slice(-1)
+      result = result.slice(0, -1)
+    }
+    return result.isWellFormed() ? result : this.#invalid()
   }
 
   // `length % 4` must not be 1: atob() and fromBase64() reject it. Lone surrogates pass through.
@@ -393,7 +421,7 @@ class Utf7Decoder {
     }
     // A dangling char (length % 4 === 1) never completes a code unit, and atob() would reject the run.
     const decoded = this._decodeBase64(length % 4 === 1 ? base64.slice(0, -1) : base64)
-    return bad ? decoded + "�" : decoded
+    return bad ? decoded + this.#invalid() : decoded
   }
 
   write (buf: Uint8Array) {
@@ -413,7 +441,11 @@ class Utf7Decoder {
         if (directEnd > cursor) {
           if (hasNonAscii === -1) { hasNonAscii = chars.search(NON_ASCII) !== -1 ? 1 : 0 }
           const segment = chars.slice(cursor, directEnd)
-          result += hasNonAscii === 0 ? segment : segment.replace(NON_ASCII, "�")
+          if (hasNonAscii === 0) {
+            result += segment
+          } else {
+            result += this.#fatal && segment.search(NON_ASCII) !== -1 ? this.#invalid() : segment.replace(NON_ASCII, "�")
+          }
         }
         if (shift === -1) { break }
         this.inBase64 = true
@@ -430,14 +462,14 @@ class Utf7Decoder {
           const aligned = accumulated.length - (accumulated.length % 8)
           result += this._decodeBase64(accumulated.slice(0, aligned))
           this.pending = accumulated.slice(aligned)
-          return result
+          return this.#fatal ? this.#checkSurrogates(result, false) : result
         }
         const runChars = this.pending + chars.slice(cursor, runEnd)
         this.pending = ""
         const terminator = buf[runEnd]
         if (!this.sawBase64) {
           // "+-" is a literal "+"; any other non-Base64 character after the shift is ill-formed.
-          result += terminator === MINUS ? this.shiftIn : "�"
+          result += terminator === MINUS ? this.shiftIn : this.#invalid()
         } else {
           result += this._decodeRun(runChars)
         }
@@ -448,13 +480,14 @@ class Utf7Decoder {
       }
     }
 
-    return result
+    return this.#fatal ? this.#checkSurrogates(result, false) : result
   }
 
   end () {
     // The closing "-" is optional at the end of input.
     let result = ""
-    if (this.inBase64) result = this.sawBase64 ? this._decodeRun(this.pending) : "\uFFFD"
+    if (this.inBase64) result = this.sawBase64 ? this._decodeRun(this.pending) : this.#invalid()
+    if (this.#fatal) result = this.#checkSurrogates(result, true)
     this.inBase64 = false
     this.pending = ""
     this.sawBase64 = false

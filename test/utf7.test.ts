@@ -132,6 +132,56 @@ describe("UTF-7 codec", function () {
     expect(iconv.decode(buf("+" + "A".repeat(348) + "-"), "utf-7")).toBe("\u0000".repeat(130) + "\uFFFD")
   })
 
+  it.each([
+    ["an incomplete code unit", "+D-"],
+    ["truncated Base64 at the end", "+DE"],
+    ["non-zero padding bits", "+DEH-"],
+    ["a shift not followed by Base64", "+!"],
+    ["a shift at the end", "abc+"],
+    ["a long run with non-zero padding bits", "+" + "A".repeat(348) + "-"]
+  ])("throws on %s when fatal", function (_name, input) {
+    expect(() => iconv.decode(buf(input), "utf-7", { fatal: true })).toThrow(TypeError)
+  })
+
+  it("throws on a non-ASCII byte when fatal", function () {
+    expect(() => iconv.decode(utils.bytes([0x41, 0x80, 0x42]), "utf-7", { fatal: true })).toThrow(TypeError)
+  })
+
+  it("keeps well-formed input valid when fatal", function () {
+    expect(iconv.decode(buf("A+ImIDkQ.+-+2D3eMQ-"), "utf-7", { fatal: true })).toBe("A\u2262\u0391.+😱")
+    expect(iconv.decode(buf("&AOQ-&-"), "utf-7-imap", { fatal: true })).toBe("\u00E4&")
+  })
+
+  it.each([
+    ["a lone high surrogate", "+2D0-"],
+    ["a lone low surrogate", "+3gA-"],
+    ["a high surrogate before ASCII", "+2D0-A"],
+    ["a high surrogate at the end", "+AGEAYtg9"],
+    ["a low surrogate before a carried high surrogate", "+AGHeANg9"],
+    ["a lone surrogate in a long run", "+" + "A".repeat(344) + "2D0-"]
+  ])("throws on %s when fatal", function (_name, input) {
+    expect(() => iconv.decode(buf(input), "utf-7", { fatal: true })).toThrow(TypeError)
+  })
+
+  it("pairs surrogates split across chunks when fatal", function () {
+    const text = "ab😀c" + "😀".repeat(5)
+    const bytes = iconv.encode(text, "utf-7")
+    const decoder = iconv.getDecoder("utf-7", { fatal: true })
+    let res = ""
+    for (let i = 0; i < bytes.length; i++) { res += decoder.write(bytes.subarray(i, i + 1)) }
+    expect(res + (decoder.end() ?? "")).toBe(text)
+  })
+
+  it("starts over after a fatal write", function () {
+    const decoder = iconv.getDecoder("utf-7", { fatal: true })
+    expect(decoder.write(buf("A+AG"))).toBe("A")
+    expect(() => decoder.write(buf("!"))).toThrow(TypeError)
+    expect(decoder.write(buf("B+AGE-"))).toBe("Ba")
+    expect(decoder.write(buf("+"))).toBe("")
+    expect(() => decoder.end()).toThrow(TypeError)
+    expect(decoder.end()).toBeUndefined()
+  })
+
   it("fits the densest output and encodes UTF-7-IMAP the same in one call or in chunks", function () {
     // Single shifted characters between direct ones give the most bytes per character.
     expect(enc("é" + "aé".repeat(100), "utf-7")).toBe("+AOk-" + "a+AOk-".repeat(100))
@@ -315,6 +365,11 @@ describe("UTF-7-IMAP codec", function () {
     res += decoder.write(buf("DkQ-."))
     const trail = decoder.end()
     expect(trail ? res + trail : res).toBe("A\u2262\u0391.")
+  })
+
+  it("throws on ill-formed input when fatal", function () {
+    expect(() => iconv.decode(buf("&D-"), "utf-7-imap", { fatal: true })).toThrow(TypeError)
+    expect(() => iconv.decode(buf("&!"), "utf-7-imap", { fatal: true })).toThrow(TypeError)
   })
 })
 
