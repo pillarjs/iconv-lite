@@ -58,6 +58,9 @@ const FILES = [
   "encoding/streams/readable-writable-properties.any.js",
   "encoding/streams/resources/readable-stream-from-array.js",
   "encoding/streams/resources/readable-stream-to-array.js",
+  // Crash tests: pass when the script finishes without an uncaught error.
+  "encoding/streams/crashtests/from-cross-realm.html",
+  "encoding/streams/stringification-crash.html",
   "common/sab.js",
   "common/subset-tests.js"
 ]

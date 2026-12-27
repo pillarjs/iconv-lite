@@ -12,6 +12,7 @@ import setup from "./shim.ts"
 import { WINDOW_TESTS, isWindowTest, runWindowTest } from "./run-window.ts"
 import { runDecodeCompare } from "./decode-compare.ts"
 import { isRealmTest, runRealmTests } from "./run-realm.ts"
+import { runCrashTests } from "./run-crash.ts"
 
 const args = process.argv.slice(2)
 const strict = args.includes("--strict")
@@ -40,6 +41,12 @@ if ("decode-compare".includes(target) || target === "") {
 for (const r of await runRealmTests(target)) {
   extraFailures += r.fail
   console.log(`${r.file} — ${r.pass} pass, ${r.fail} fail`)
+  for (const f of r.failures) console.log(`  × ${f}`)
+}
+
+for (const r of await runCrashTests(target)) {
+  extraFailures += r.fail
+  console.log(`${r.file} (crash test) — ${r.pass} pass, ${r.fail} fail`)
   for (const f of r.failures) console.log(`  × ${f}`)
 }
 
