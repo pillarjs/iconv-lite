@@ -348,6 +348,18 @@ describe("ISO-2022-JP codec", function () {
     expect(() => iconv.encode("é", "iso-2022-jp", { invalidCharHandler: () => "\x1b" })).toThrow(TypeError)
     expect(utils.hex(iconv.encode("é", "iso-2022-jp", { invalidCharHandler: () => "ｶﾞ" }))).toBe(utils.hex(iconv.encode("カ゛", "iso-2022-jp")))
   })
+
+  it("reports SO, SI and ESC to the handler as U+FFFD, as browsers escape them in forms", function () {
+    const calls: [string, number][] = []
+    const bytes = iconv.encode("\u0393\x0e\x0f\x1bx", "iso-2022-jp", {
+      invalidCharHandler (char, index) {
+        calls.push([char, index])
+        return `&#${char.codePointAt(0)};`
+      }
+    })
+    expect(calls).toEqual([["\ufffd", 1], ["\ufffd", 2], ["\ufffd", 3]])
+    expect(utils.hex(bytes)).toBe(utils.hex(iconv.encode("\u0393&#65533;&#65533;&#65533;x", "iso-2022-jp")))
+  })
 })
 
 describe("ISO-2022-JP with invalidCharHandler", function () {

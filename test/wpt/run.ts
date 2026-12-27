@@ -13,6 +13,7 @@ import { WINDOW_TESTS, isWindowTest, runWindowTest } from "./run-window.ts"
 import { runDecodeCompare } from "./decode-compare.ts"
 import { isRealmTest, runRealmTests } from "./run-realm.ts"
 import { runCrashTests } from "./run-crash.ts"
+import { runEncodeTests } from "./run-encode.ts"
 
 const args = process.argv.slice(2)
 const strict = args.includes("--strict")
@@ -50,12 +51,18 @@ for (const r of await runCrashTests(target)) {
   for (const f of r.failures) console.log(`  × ${f}`)
 }
 
+for (const r of await runEncodeTests(target)) {
+  extraFailures += r.fail
+  console.log(`${r.file} — ${r.pass} pass, ${r.fail} fail`)
+  for (const f of r.failures) console.log(`  × ${f}`)
+}
+
 // Serve from the WPT root so both relative (resources/...) and absolute
 // (/common/...) test includes resolve. jsdom runs the `.any.js` API tests;
 // mapping tests with query variants are handled by the vm runner above.
 //
 // TODO: the non-TextDecoder variants (?XMLHttpRequest, ?document)
-// and the legacy-mb iframe tests need the official WPT python server. Running
+// and the legacy-mb iframe decoder tests need the official WPT python server. Running
 // those (e.g. via `wpt serve`) is future work to extend coverage.
 wptRunner(wptRoot, {
   rootURL: "/",

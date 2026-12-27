@@ -16,7 +16,7 @@ Single-byte encoders emit one byte per unrepresentable code point: `iconv.encode
 
 ### `invalidCharHandler(char, index)`
 
-Runs when encoding would replace a character. `index` counts code points in the input of the current write. Its result decides what happens:
+Runs when encoding would replace a character. `index` counts code points in the input of the current write. ISO-2022-JP passes `"\uFFFD"` for SO, SI and ESC, as the Encoding Standard does. Its result decides what happens:
 
 | Handler result | Behavior |
 | --- | --- |

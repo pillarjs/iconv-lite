@@ -61,8 +61,21 @@ const FILES = [
   // Crash tests: pass when the script finishes without an uncaught error.
   "encoding/streams/crashtests/from-cross-realm.html",
   "encoding/streams/stringification-crash.html",
+  // Encoder tests: an <a href> or a form submission encodes each code point. Run by run-encode.ts.
+  "encoding/big5-encoder.html",
+  "encoding/iso-2022-jp-encoder.html",
+  "encoding/single-byte-encode-form.html",
+  "encoding/resources/ranges.js",
+  "encoding/resources/encode-form-common.js",
+  "encoding/resources/encode-href-common.js",
   "common/sab.js",
   "common/subset-tests.js"
+]
+
+// The legacy multi-byte encoder pages and the indexes and reference encoders they load.
+const PATTERNS = [
+  /^encoding\/legacy-mb-[^/]+\/[^/]+\/[^/]*-encoder?(-[^/]*)?\.(html|js)$/,
+  /^encoding\/legacy-mb-[^/]+\/[^/]+\/[^/]*_index\.js$/
 ]
 
 const SPARSE = ["encoding", "common"]
@@ -76,15 +89,18 @@ try {
   execFileSync("git", ["sparse-checkout", "set", ...SPARSE], { cwd: tmp, stdio: "inherit" })
   const commit = execFileSync("git", ["rev-parse", "HEAD"], { cwd: tmp }).toString().trim()
 
+  const tracked = execFileSync("git", ["ls-files", "encoding"], { cwd: tmp }).toString().split("\n")
+  const files = FILES.concat(tracked.filter((f) => PATTERNS.some((p) => p.test(f))))
+
   fs.rmSync(upstream, { recursive: true, force: true })
-  for (const file of FILES) {
+  for (const file of files) {
     const dest = path.join(upstream, file)
     fs.mkdirSync(path.dirname(dest), { recursive: true })
     fs.copyFileSync(path.join(tmp, file), dest)
   }
 
   fs.writeFileSync(path.join(import.meta.dirname, "UPSTREAM_COMMIT"), `${WPT_REPO}\n${commit}\n`)
-  console.log(`Updated ${FILES.length} files from web-platform-tests@${commit}`)
+  console.log(`Updated ${files.length} files from web-platform-tests@${commit}`)
 } finally {
   fs.rmSync(tmp, { recursive: true, force: true })
 }
