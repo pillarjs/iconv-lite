@@ -1,4 +1,4 @@
-import type { Backend, WebIconv, EncodeOptions, DecodeOptions } from "../lib/iconv.js"
+import type { Backend, WebIconv, EncodeOptions, DecodeOptions, EncoderStream, DecoderStream } from "../lib/iconv.js"
 import { EncodingHandler, EncodingBuffer, getDefaultCharByte } from "../lib/encoding-handler.js"
 import { getDefaultCharUnicode, replaceDecodeErrors, asciiPrefixLength, getUnits, NATIVE_ASCII_MIN_BYTES } from "../lib/decoding.js"
 import { encodeAscii, writeCodes, NATIVE_UNITS_LENGTH } from "../lib/encoding.js"
@@ -224,14 +224,14 @@ class DBCSCodec {
     }
   }
 
-  createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>) {
+  createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>): EncoderStream<Bytes> {
     const defaultCharByte = getDefaultCharByte(options)
     return typeof options?.invalidCharHandler === "function"
       ? new DBCSHandlerEncoder(this, iconv.backend, options.invalidCharHandler, defaultCharByte)
       : new DBCSEncoder(this, iconv.backend, defaultCharByte)
   }
 
-  createDecoder (options: DecodeOptions | undefined, iconv: WebIconv) { return new DBCSDecoder(this, iconv.backend, options) }
+  createDecoder (options: DecodeOptions | undefined, iconv: WebIconv): DecoderStream { return new DBCSDecoder(this, iconv.backend, options) }
 
   // Decoder helpers
   _getDecodeTrieNode (addr: number) {

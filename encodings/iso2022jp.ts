@@ -1,4 +1,4 @@
-import type { Backend, WebIconv, EncodeOptions, DecodeOptions } from "../lib/iconv.js"
+import type { Backend, WebIconv, EncodeOptions, DecodeOptions, EncoderStream, DecoderStream } from "../lib/iconv.js"
 import { getJis0208 } from "./jis.js"
 import { getDefaultCharByte, TextEncoderWithHandler } from "../lib/encoding-handler.js"
 import { getDefaultCharUnicode, replaceDecodeErrors, asciiPrefixLength, getUnits, NATIVE_ASCII_MIN_BYTES } from "../lib/decoding.js"
@@ -55,7 +55,7 @@ class Iso2022JpCodec {
     }
   }
 
-  createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>) {
+  createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>): EncoderStream<Bytes> {
     const encoder = new Iso2022JpEncoder(this, iconv.backend, options)
     const handler = options?.invalidCharHandler
     return handler
@@ -68,7 +68,7 @@ class Iso2022JpCodec {
       : encoder
   }
 
-  createDecoder (options: DecodeOptions | undefined, iconv: WebIconv) {
+  createDecoder (options: DecodeOptions | undefined, iconv: WebIconv): DecoderStream {
     return new Iso2022JpDecoder(this, iconv.backend, options)
   }
 

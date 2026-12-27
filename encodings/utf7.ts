@@ -1,4 +1,4 @@
-import type { Backend, WebIconv, EncodeOptions, DecodeOptions } from "../lib/iconv.js"
+import type { Backend, WebIconv, EncodeOptions, DecodeOptions, EncoderStream, DecoderStream } from "../lib/iconv.js"
 
 // UTF-7 (https://www.rfc-editor.org/rfc/rfc2152) and UTF-7-IMAP
 // (https://www.rfc-editor.org/rfc/rfc3501#section-5.1.3), with native APIs shared by Node and browsers.
@@ -146,11 +146,11 @@ function encodeBase64Run (str: string, from: number, to: number, out: Uint8Array
 }
 
 class Utf7Codec {
-  createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>) {
+  createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>): EncoderStream<Bytes> {
     return new Utf7Encoder(iconv.backend)
   }
 
-  createDecoder (options: DecodeOptions | undefined, iconv: WebIconv) {
+  createDecoder (options: DecodeOptions | undefined, iconv: WebIconv): DecoderStream {
     return new Utf7Decoder("+", INV, false, !!options?.fatal, iconv.backend)
   }
 
@@ -158,11 +158,11 @@ class Utf7Codec {
 }
 
 class Utf7IMAPCodec {
-  createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>) {
+  createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>): EncoderStream<Bytes> {
     return new Utf7IMAPEncoder(iconv.backend)
   }
 
-  createDecoder (options: DecodeOptions | undefined, iconv: WebIconv) {
+  createDecoder (options: DecodeOptions | undefined, iconv: WebIconv): DecoderStream {
     return new Utf7Decoder("&", INV_IMAP, true, !!options?.fatal, iconv.backend)
   }
 

@@ -1,4 +1,4 @@
-import type { Backend, WebIconv, EncodeOptions, DecodeOptions } from "../lib/iconv.js"
+import type { Backend, WebIconv, EncodeOptions, DecodeOptions, EncoderStream, DecoderStream } from "../lib/iconv.js"
 // Keep streaming state here and delegate platform-specific conversions to the
 // backend: native Buffer operations in Node, Web APIs and typed arrays in browsers.
 
@@ -20,7 +20,7 @@ class InternalCodec {
     this.bomAware = codecOptions.bomAware
   }
 
-  createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>) {
+  createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>): EncoderStream<Bytes> {
     if ((this.enc === "hex" || this.enc === "base64") && options?.invalidCharHandler !== undefined) {
       throw new TypeError("invalidCharHandler is not supported for " + this.enc)
     }
@@ -40,7 +40,7 @@ class InternalCodec {
       : encoder
   }
 
-  createDecoder (options: DecodeOptions | undefined, iconv: WebIconv) {
+  createDecoder (options: DecodeOptions | undefined, iconv: WebIconv): DecoderStream {
     if (this.enc === "utf8") {
       return new InternalDecoder(options)
     } else if (this.enc === "cesu8") {
