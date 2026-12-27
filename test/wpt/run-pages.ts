@@ -1,7 +1,7 @@
 import { pathToFileURL } from "node:url"
-// Runs the WPT encoder pages: each encodes code points through an <a href> or a form
-// submission in the page's encoding. One worker thread per page, with testharness.js and
-// a minimal DOM that encodes URLs and forms with iconv-lite.
+// Runs the WPT encoder and decoder pages. Encoder pages encode code points through an <a href>
+// or a form submission; decoder pages read the text of a legacy-encoded page in an iframe.
+// One worker thread per page, with testharness.js and a minimal DOM backed by iconv-lite.
 
 import fs from "node:fs"
 import path from "node:path"
@@ -15,15 +15,15 @@ function findPages (dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {
     const full = path.join(dir, entry.name)
     if (entry.isDirectory()) return findPages(full)
-    return /-encode(r|-[^/]*)?\.html$/.test(entry.name) ? [path.relative(upstream, full).split(path.sep).join("/")] : []
+    return /-(en|de)code(r|-[^/]*)?\.html$/.test(entry.name) ? [path.relative(upstream, full).split(path.sep).join("/")] : []
   })
 }
 
-const ENCODE_TESTS = findPages(path.join(upstream, "encoding")).sort()
+const PAGE_TESTS = findPages(path.join(upstream, "encoding")).sort()
 
-interface EncodeResult { file: string, pass: number, fail: number, failures: string[] }
+interface PageResult { file: string, pass: number, fail: number, failures: string[] }
 
-function runEncodeTest (file: string): Promise<EncodeResult> {
+function runPageTest (file: string): Promise<PageResult> {
   return new Promise((resolve, reject) => {
     const worker = new Worker(new URL(import.meta.url), { workerData: { file } })
     worker.once("message", (result) => { worker.terminate(); resolve(result) })
@@ -31,13 +31,13 @@ function runEncodeTest (file: string): Promise<EncodeResult> {
   })
 }
 
-async function runEncodeTests (target = "") {
+async function runPageTests (target = "") {
   const results = []
-  for (const file of ENCODE_TESTS.filter((f) => f.includes(target))) results.push(await runEncodeTest(file))
+  for (const file of PAGE_TESTS.filter((f) => f.includes(target))) results.push(await runPageTest(file))
   return results
 }
 
-export { ENCODE_TESTS, runEncodeTests }
+export { PAGE_TESTS, runPageTests }
 
 interface Element {
   tagName: string
@@ -54,7 +54,7 @@ if (!isMainThread) {
   global.location = { search: "" }
 
   // Load testharness.js before `document` exists, so it picks the shell environment.
-  const result: EncodeResult = { file, pass: 0, fail: 0, failures: [] }
+  const result: PageResult = { file, pass: 0, fail: 0, failures: [] }
   const harness = path.join(path.dirname(createRequire(import.meta.url).resolve("wpt-runner")), "../testharness/testharness.js")
   vm.runInThisContext(fs.readFileSync(harness, "utf8"), { filename: harness })
   const add = global as { add_result_callback: Function, add_completion_callback: Function }
@@ -127,15 +127,30 @@ if (!isMainThread) {
     return element
   }
 
+  // A framed page is decoded whole, as a browser decodes the bytes before parsing the HTML.
+  const frames = Array.from(html.matchAll(/<iframe src="([^"]+)"[^>]*id="([^"]+)"/g), ([, src, id]) => {
+    const bytes = fs.readFileSync(path.join(upstream, path.dirname(file), src))
+    const text = iconv.decode(bytes, /<meta charset="?([\w-]+)/i.exec(bytes.toString("latin1"))![1])
+    const spans = Array.from(text.matchAll(/<span([^>]*)>([^]*?)<\/span>/g), ([, attributes, textContent]) => ({
+      textContent,
+      dataset: Object.fromEntries(Array.from(attributes.matchAll(/data-(\w+)="([^"]*)"/g), ([, name, value]) => [name, value]))
+    }))
+    return { id, contentWindow: { document: { querySelectorAll: () => spans } } }
+  })
+
   const append = (...elements: Element[]) => { body.push(...elements) }
   global.document = {
     readyState: "complete",
     querySelector: () => ({ getAttribute: () => charset }),
     createElement,
+    getElementById: (id: string) => frames.find((frame) => frame.id === id),
     getElementsByTagName: (tag: string) => body.flatMap((e) => [e, ...e.children]).filter((e) => e.tagName === tag.toUpperCase()),
     body: { appendChild: append, append, insertBefore: append, firstChild: null }
   }
   global.addEventListener = (type: string, listener: Function) => listeners[type]?.push(listener)
+
+  const onload = /^<body onload="([^"]+)">/m.exec(html)?.[1]
+  if (onload) listeners.load.push(() => vm.runInThisContext(onload, { filename: file }))
 
   for (const [, attributes, inline] of html.matchAll(/<script([^>]*)>([\s\S]*?)<\/script>/g)) {
     const src = /src="?([^" >]+)/.exec(attributes)?.[1]
@@ -145,7 +160,7 @@ if (!isMainThread) {
   }
   setTimeout(() => { for (const listener of listeners.load) listener() })
 } else if (process.argv[1] && import.meta.url === pathToFileURL(process.argv[1]).href) {
-  for (const r of await runEncodeTests(process.argv[2])) {
+  for (const r of await runPageTests(process.argv[2])) {
     console.log(`${r.file} — ${r.pass} pass, ${r.fail} fail`)
     for (const f of r.failures) console.log(`  × ${f}`)
   }

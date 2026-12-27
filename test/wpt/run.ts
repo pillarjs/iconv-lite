@@ -13,7 +13,7 @@ import { WINDOW_TESTS, isWindowTest, runWindowTest } from "./run-window.ts"
 import { runDecodeCompare } from "./decode-compare.ts"
 import { isRealmTest, runRealmTests } from "./run-realm.ts"
 import { runCrashTests } from "./run-crash.ts"
-import { runEncodeTests } from "./run-encode.ts"
+import { runPageTests } from "./run-pages.ts"
 
 const args = process.argv.slice(2)
 const strict = args.includes("--strict")
@@ -29,8 +29,8 @@ for (const t of WINDOW_TESTS.filter((t) => t.file.includes(target))) {
   console.log(`${r.file} (${t.variant}) — ${r.pass} pass, ${r.fail} fail`)
 }
 
-// Index-driven decode-compare for the legacy multi-byte encodings without an
-// upstream TextDecoder test (shift_jis/euc-jp/euc-kr/big5).
+// Index-driven decode-compare for shift_jis/euc-jp/euc-kr/big5: every pointer, including
+// those the WPT decoder pages skip.
 if ("decode-compare".includes(target) || target === "") {
   for (const r of runDecodeCompare()) {
     extraFailures += r.fail
@@ -51,7 +51,7 @@ for (const r of await runCrashTests(target)) {
   for (const f of r.failures) console.log(`  × ${f}`)
 }
 
-for (const r of await runEncodeTests(target)) {
+for (const r of await runPageTests(target)) {
   extraFailures += r.fail
   console.log(`${r.file} — ${r.pass} pass, ${r.fail} fail`)
   for (const f of r.failures) console.log(`  × ${f}`)
@@ -61,9 +61,8 @@ for (const r of await runEncodeTests(target)) {
 // (/common/...) test includes resolve. jsdom runs the `.any.js` API tests;
 // mapping tests with query variants are handled by the vm runner above.
 //
-// TODO: the non-TextDecoder variants (?XMLHttpRequest, ?document)
-// and the legacy-mb iframe decoder tests need the official WPT python server. Running
-// those (e.g. via `wpt serve`) is future work to extend coverage.
+// TODO: the non-TextDecoder variants (?XMLHttpRequest, ?document) need the official
+// WPT python server. Running those (e.g. via `wpt serve`) is future work to extend coverage.
 wptRunner(wptRoot, {
   rootURL: "/",
   setup,

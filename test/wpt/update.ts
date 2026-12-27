@@ -61,20 +61,23 @@ const FILES = [
   // Crash tests: pass when the script finishes without an uncaught error.
   "encoding/streams/crashtests/from-cross-realm.html",
   "encoding/streams/stringification-crash.html",
-  // Encoder tests: an <a href> or a form submission encodes each code point. Run by run-encode.ts.
+  // Encoder tests: an <a href> or a form submission encodes each code point. Run by run-pages.ts.
   "encoding/big5-encoder.html",
   "encoding/iso-2022-jp-encoder.html",
   "encoding/single-byte-encode-form.html",
   "encoding/resources/ranges.js",
   "encoding/resources/encode-form-common.js",
   "encoding/resources/encode-href-common.js",
+  "encoding/resources/decode-common.js",
   "common/sab.js",
   "common/subset-tests.js"
 ]
 
-// The legacy multi-byte encoder pages and the indexes and reference encoders they load.
+// The legacy multi-byte encoder and decoder pages, the indexes and reference codecs they load,
+// and the legacy-encoded pages that decoder pages read in an iframe.
 const PATTERNS = [
-  /^encoding\/legacy-mb-[^/]+\/[^/]+\/[^/]*-encoder?(-[^/]*)?\.(html|js)$/,
+  /^encoding\/legacy-mb-[^/]+\/[^/]+\/[^/]*-(en|de)coder?(-[^/]*)?\.(html|js)$/,
+  /^encoding\/legacy-mb-[^/]+\/[^/]+\/[^/]*_(chars|errors)[^/]*\.html$/,
   /^encoding\/legacy-mb-[^/]+\/[^/]+\/[^/]*_index\.js$/
 ]
 
