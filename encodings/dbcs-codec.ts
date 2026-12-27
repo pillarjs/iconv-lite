@@ -28,6 +28,9 @@ interface DBCSOptions {
   encodeAdd?: Record<string, number>
 }
 
+/** A double-byte encoding: a mapping table and the options that adjust it. */
+export interface DBCSDefinition extends Omit<DBCSOptions, "encodingName"> { type: "_dbcs" }
+
 const UNASSIGNED = -1
 const GB18030_CODE = -2
 const SEQ_START = -10

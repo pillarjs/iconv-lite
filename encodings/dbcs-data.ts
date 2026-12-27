@@ -1,3 +1,4 @@
+import type { DBCSDefinition } from "./dbcs-codec.js"
 import big5Added from "./tables/big5-added.js"
 import cp936Table from "./tables/cp936.js"
 import cp949Table from "./tables/cp949.js"
@@ -48,7 +49,7 @@ function getGbkEncoderTable () {
 // Description of supported double byte encodings and aliases.
 // Table factories allocate and cache their data only when a codec needs it.
 
-export const shiftjis = {
+export const shiftjis: DBCSDefinition = {
   type: "_dbcs",
   table: shiftjisTable,
   leadBytes: [[0x81, 0x9F], [0xE0, 0xFC]],
@@ -57,12 +58,12 @@ export const shiftjis = {
   encodeSkipVals: [{ from: 0xED40, to: 0xF9FC }]
 }
 
-export const cp936 = {
+export const cp936: DBCSDefinition = {
   type: "_dbcs",
   table: cp936Table
 }
 
-export const gbk = {
+export const gbk: DBCSDefinition = {
   type: "_dbcs",
   table: function () { return [cp936Table(), gbkAdded()] },
   gb18030Decode: gb18030Ranges,
@@ -72,7 +73,7 @@ export const gbk = {
   get encodeAdd () { return (gbkEncoderTable ||= getGbkEncoderTable()) }
 }
 
-export const gb18030 = {
+export const gb18030: DBCSDefinition = {
   type: "_dbcs",
   table: function () { return [cp936Table(), gbkAdded()] },
   gb18030: gb18030Ranges,
@@ -81,20 +82,20 @@ export const gb18030 = {
   encodeAdd: { "€": 0xA2E3 }
 }
 
-export const cp949 = {
+export const cp949: DBCSDefinition = {
   type: "_dbcs",
   table: cp949Table,
   leadBytes: [[0x81, 0xFE]]
 }
 
-export const cp950 = {
+export const cp950: DBCSDefinition = {
   type: "_dbcs",
   table: cp950Table,
   // Same choice as Big5 below: https://www.unicode.org/Public/MAPPINGS/VENDORS/MICSFT/WindowsBestFit/bestfit950.txt
   encodeSkipVals: [0xa2a4, 0xa2a5, 0xa2a7, 0xa2a6, 0xa2cc, 0xa2ce]
 }
 
-export const big5hkscs = {
+export const big5hkscs: DBCSDefinition = {
   type: "_dbcs",
   leadBytes: [[0x81, 0xFE]],
   table: function () { return [cp950Table(), big5Added()] },
