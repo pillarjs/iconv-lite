@@ -49,13 +49,13 @@ export default [
     path: "dist/encodings/**/*",
     rolldown: false,
     brotli: false,
-    limit: "362.8 kB"
+    limit: "359.5 kB"
   },
   {
     name: "Published JavaScript and declarations",
     path: "dist/**/*",
     rolldown: false,
     brotli: false,
-    limit: "481.2 kB"
+    limit: "474.9 kB"
   }
 ] satisfies SizeLimitConfig

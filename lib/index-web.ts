@@ -8,17 +8,15 @@ export type { Codec, FactoryCodec, ConstructorCodec, CodecOptions, CodecConstruc
 const iconv: WebIconv = new Iconv(backend, getEncodings)
 export default iconv
 
-export const {
-  encode,
-  decode,
-  encodingExists,
-  addEncoding,
-  toEncoding,
-  fromEncoding,
-  getCodec,
-  getEncoder,
-  getDecoder,
-  encodeWebStream,
-  decodeWebStream,
-  setBackend
-} = iconv
+export const encode: WebIconv["encode"] = iconv.encode
+export const decode: WebIconv["decode"] = iconv.decode
+export const encodingExists: WebIconv["encodingExists"] = iconv.encodingExists
+export const addEncoding: WebIconv["addEncoding"] = iconv.addEncoding
+export const toEncoding: WebIconv["toEncoding"] = iconv.toEncoding
+export const fromEncoding: WebIconv["fromEncoding"] = iconv.fromEncoding
+export const getCodec: WebIconv["getCodec"] = iconv.getCodec
+export const getEncoder: WebIconv["getEncoder"] = iconv.getEncoder
+export const getDecoder: WebIconv["getDecoder"] = iconv.getDecoder
+export const encodeWebStream: WebIconv["encodeWebStream"] = iconv.encodeWebStream
+export const decodeWebStream: WebIconv["decodeWebStream"] = iconv.decodeWebStream
+export const setBackend: WebIconv["setBackend"] = iconv.setBackend
