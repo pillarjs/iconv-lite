@@ -372,12 +372,41 @@ describe("Web Streams", function () {
     })
   }
 
-  it("rejects chunks of the wrong type", async function () {
-    for (const input of [null, 42, new Uint8Array()]) {
-      await expect(collect(source([input as never]).pipeThrough(iconv.encodeWebStream("utf8")))).rejects.toThrow(/needs strings/)
+  // https://encoding.spec.whatwg.org/#interface-textencoderstream converts chunks with WebIDL's ToString.
+  it("encodes other chunks as their string conversion", async function () {
+    const preferToString = { toString: () => "B", valueOf: () => "C" }
+    for (const [input, text] of [[null, "null"], [undefined, "undefined"], [42, "42"], [[1, 2], "1,2"], [Uint8Array.of(0, 65), "0,65"], [preferToString, "B"]] as const) {
+      const chunks = await collect(source([input as never]).pipeThrough(iconv.encodeWebStream("utf8")))
+      expect(chunks.map((c) => new TextDecoder().decode(c))).toStrictEqual([text])
     }
-    for (const input of [null, 42, "text", [0x41], new ArrayBuffer(1)]) {
-      await expect(collect(source([input as never]).pipeThrough(iconv.decodeWebStream("utf8")))).rejects.toThrow(/needs Uint8Array/)
+    await expect(collect(source([Symbol("s") as never]).pipeThrough(iconv.encodeWebStream("utf8")))).rejects.toBeInstanceOf(TypeError)
+    const error = new Error("no string")
+    const throwing = { toString () { throw error } }
+    await expect(collect(source([throwing as never]).pipeThrough(iconv.encodeWebStream("utf8")))).rejects.toBe(error)
+  })
+
+  // https://encoding.spec.whatwg.org/#interface-textdecoderstream accepts any BufferSource.
+  it("decodes any ArrayBuffer or ArrayBuffer view", async function () {
+    const bytes = () => Uint8Array.of(0x78, 0x41, 0x42, 0x78)
+    const detached = bytes().buffer
+    structuredClone(detached, { transfer: [detached] })
+    // Browsers without cross-origin isolation have no SharedArrayBuffer.
+    const shared = typeof SharedArrayBuffer === "function" ? [[new Uint8Array(new SharedArrayBuffer(4)).fill(0x41).buffer, "AAAA"]] as const : []
+    for (const [input, text] of [
+      [bytes().buffer, "xABx"],
+      ...shared,
+      [new DataView(bytes().buffer, 1, 2), "AB"],
+      [new Uint16Array(bytes().buffer, 2, 1), "Bx"],
+      [new DataView(new ArrayBuffer(0)), ""],
+      [detached, ""]
+    ] as const) {
+      expect((await collect(source([input as never]).pipeThrough(iconv.decodeWebStream("utf8")))).join("")).toBe(text)
+    }
+  })
+
+  it("rejects decoder chunks that are not a BufferSource", async function () {
+    for (const input of [null, 42, "text", [0x41], {}]) {
+      await expect(collect(source([input as never]).pipeThrough(iconv.decodeWebStream("utf8")))).rejects.toThrow(/BufferSource/)
     }
   })
 
