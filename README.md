@@ -56,6 +56,19 @@ The functions are also named exports: `import { encode, decode } from 'iconv-lit
 | `iconv-lite/codecs` | Smaller bundles: import only the encodings you use, such as `codecs.gbk.decode(bytes)`. |
 | `iconv-lite/encodings/*.js` | The built-in definitions and tables, to [extend one](./docs/encoding-internals.md#extending-a-built-in-table). |
 
+### Smaller bundles
+
+When you know the encodings in advance, import them from `iconv-lite/codecs`. Bundlers leave out every other encoding:
+
+```javascript
+import { gbk, utf8 } from 'iconv-lite/codecs';
+
+const text = gbk.decode(Uint8Array.of(0xc4, 0xe3, 0xba, 0xc3)); // '你好'
+const bytes = utf8.encode(text); // Uint8Array, also in Node.js.
+```
+
+See [Browsers and bundles](./docs/browsers-and-bundles.md#smaller-bundles) for codec names and sizes.
+
 ## Documentation
 
 - [Working with encodings](./docs/working-with-encodings.md): bytes, strings and common mistakes.
