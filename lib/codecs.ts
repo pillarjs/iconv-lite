@@ -1,56 +1,48 @@
-import type { EncodeOptions, DecodeOptions, EncoderStream, DecoderStream } from "./iconv.js"
-import type { EncodingDefinitions } from "./encoding-registry.js"
-import Iconv from "./iconv.js"
+import type { EncodeOptions, DecodeOptions, EncoderStream, DecoderStream, Encoding } from "./iconv.js"
+import type { Codec, EncodingDefinitions } from "./encoding-registry.js"
+import Converter from "./conversion.js"
 import backend from "../backends/web.js"
 
 /** The conversion API of one encoding, from `iconv-lite/codecs`. */
-export interface NamedCodec {
-  /** Encodes a `string` into a `Uint8Array`. */
-  encode(str: string, options?: EncodeOptions & { invalidCharHandler?: undefined }): Uint8Array;
-  encode(str: string, options?: EncodeOptions): Uint8Array | null;
-  /** Decodes a `Uint8Array` into a `string`. */
-  decode(bytes: Uint8Array, options?: DecodeOptions): string;
-  /** Creates a low-level encoder stream. */
-  getEncoder(options?: EncodeOptions & { invalidCharHandler?: undefined }): EncoderStream<Uint8Array, false>;
-  getEncoder(options?: EncodeOptions): EncoderStream<Uint8Array>;
-  /** Creates a low-level decoder stream. */
-  getDecoder(options?: DecodeOptions): DecoderStream;
-  /** Creates a Web TransformStream from strings to encoded bytes. */
-  encodeWebStream(options?: EncodeOptions): ReturnType<Iconv<Uint8Array>["encodeWebStream"]>;
-  /** Creates a Web TransformStream from encoded bytes to strings. */
-  decodeWebStream(options?: DecodeOptions): ReturnType<Iconv<Uint8Array>["decodeWebStream"]>;
+export interface NamedCodec extends Pick<Converter<Uint8Array, []>, keyof CodecMethods> {}
+
+// NamedCodec without overloads, so the generated codecs need no parameter types. Only an
+// invalidCharHandler can cancel encoding, so NamedCodec's overloads narrow the non-null results back.
+export interface CodecMethods<Args extends [] | [label: string] = []> {
+  encode(str: string, ...args: [...Args, options?: EncodeOptions]): Uint8Array;
+  decode(bytes: Uint8Array, ...args: [...Args, options?: DecodeOptions]): string;
+  getEncoder(...args: [...Args, options?: EncodeOptions]): EncoderStream<Uint8Array, false>;
+  getDecoder(...args: [...Args, options?: DecodeOptions]): DecoderStream;
+  encodeWebStream(...args: [...Args, options?: EncodeOptions]): ReturnType<NamedCodec["encodeWebStream"]>;
+  decodeWebStream(...args: [...Args, options?: DecodeOptions]): ReturnType<NamedCodec["decodeWebStream"]>;
 }
 
-/** {@link NamedCodec} without overloads, so the generated codecs need no parameter types. */
-export interface CodecMethods {
-  encode(str: string, options?: EncodeOptions): Uint8Array;
-  decode(bytes: Uint8Array, options?: DecodeOptions): string;
-  getEncoder(options?: EncodeOptions): EncoderStream<Uint8Array, false>;
-  getDecoder(options?: DecodeOptions): DecoderStream;
-  encodeWebStream(options?: EncodeOptions): ReturnType<NamedCodec["encodeWebStream"]>;
-  decodeWebStream(options?: DecodeOptions): ReturnType<NamedCodec["decodeWebStream"]>;
-}
+// Converts with the codecs of one definitions object, without Iconv's registry and label cache.
+// Built-in codecs use only `backend`, `getEncoder` and `getDecoder` of the instance they receive.
+class CodecRunner extends Converter<Uint8Array> {
+  #definitions: EncodingDefinitions<Uint8Array>
+  #codecs: Record<string, Codec<Uint8Array>> = Object.create(null)
 
-// The shared instance as codecs call it. Only an invalidCharHandler can cancel encoding,
-// so the non-null results are narrowed back by NamedCodec's overloads.
-interface CodecIconv {
-  encode(str: string, label: string, options?: EncodeOptions): Uint8Array;
-  decode(bytes: Uint8Array, label: string, options?: DecodeOptions): string;
-  getEncoder(label: string, options?: EncodeOptions): EncoderStream<Uint8Array, false>;
-  getDecoder(label: string, options?: DecodeOptions): DecoderStream;
-  encodeWebStream(label: string, options?: EncodeOptions): ReturnType<NamedCodec["encodeWebStream"]>;
-  decodeWebStream(label: string, options?: DecodeOptions): ReturnType<NamedCodec["decodeWebStream"]>;
-}
-
-let iconv: Iconv<Uint8Array> | undefined
-const registered = new WeakSet<object>()
-
-/** Returns the shared instance, after registering `definitions` once; importing a codec runs no code. */
-export function use (definitions: object) {
-  iconv ??= new Iconv(backend)
-  if (!registered.has(definitions)) {
-    iconv.addEncoding(definitions as EncodingDefinitions<Uint8Array>)
-    registered.add(definitions)
+  constructor (definitions: EncodingDefinitions<Uint8Array>) {
+    super()
+    this.#definitions = definitions
   }
-  return iconv as CodecIconv
+
+  get backend () { return backend }
+
+  getCodec (encoding: Encoding) {
+    return this.#codecs[this.resolveCodec(this.#definitions, this.#codecs, encoding)]
+  }
+}
+
+const runners = new WeakMap<object, CodecRunner>()
+
+/** Returns the runner for `definitions`, created on first use; importing a codec runs no code. */
+export function use (definitions: object) {
+  let runner = runners.get(definitions)
+  if (!runner) {
+    runner = new CodecRunner(definitions as EncodingDefinitions<Uint8Array>)
+    runners.set(definitions, runner)
+  }
+  return runner as unknown as CodecMethods<[label: string]>
 }

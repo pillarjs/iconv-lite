@@ -20,7 +20,7 @@
 
 - Shrink the GBK, GB18030 and EUC-KR tables by computing the ideographs and Hangul syllables they hold in Unicode order, instead of storing them. `iconv-lite/web` is 4.8 kB smaller after Brotli compression (89.9 kB to 85.2 kB), a GBK-only `iconv-lite/codecs` bundle is 3.4 kB smaller, and the published JavaScript is 14.8 kB smaller. Decoding and encoding output is unchanged, and the first use of these codecs takes about as long as before.
 
-- Add `iconv-lite/codecs`, which exports one codec per built-in encoding, such as `codecs.gbk.decode(bytes)` and `codecs.utf8.encode(text)`. Bundlers include only the codecs an application imports: about 6 kB for UTF-8, 8 kB for Windows-1252 and 26 kB for GBK, instead of about 90 kB for `iconv-lite/web`, minified and Brotli-compressed.
+- Add `iconv-lite/codecs`, which exports one codec per built-in encoding, such as `codecs.gbk.decode(bytes)` and `codecs.utf8.encode(text)`. Bundlers include only the codecs an application imports: about 4 kB for UTF-8, 5 kB for Windows-1252 and 21 kB for GBK, instead of about 85 kB for `iconv-lite/web`, minified and Brotli-compressed. These bundles leave out `iconv-lite`'s encoding registry and label cache.
 
 - Speed up UTF-7 and UTF-7-IMAP for short text, their main use. On Node.js, 6–12 characters encode about 4–14x faster, because output uses pooled buffers and UTF-7-IMAP no longer joins two results. Input shorter than 64 bytes decodes about 1.2–1.6x faster on both backends. Output buffers also reserve less memory: at most 3 bytes per character in UTF-7 and 4 in UTF-7-IMAP, instead of 5.
 

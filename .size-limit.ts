@@ -18,18 +18,18 @@ export default [
     name: "UTF-8 codec bundle (Brotli)",
     path: "dist/lib/index-codecs.js",
     import: "{ utf8 }",
-    limit: "5.2 kB"
+    limit: "4.3 kB"
   },
   {
     name: "GBK codec bundle (Brotli)",
     path: "dist/lib/index-codecs.js",
     import: "{ gbk }",
-    limit: "22.8 kB"
+    limit: "20.8 kB"
   },
   {
     name: "All codecs bundle (Brotli)",
     path: "dist/lib/index-codecs.js",
-    limit: "87 kB"
+    limit: "86.1 kB"
   },
   {
     // Generated code: six methods per codec are published even when bundlers drop them.
