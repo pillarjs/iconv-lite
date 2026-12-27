@@ -11,6 +11,8 @@ import wptRunner from "wpt-runner"
 import setup from "./shim.ts"
 import { WINDOW_TESTS, isWindowTest, runWindowTest } from "./run-window.ts"
 import { runDecodeCompare } from "./decode-compare.ts"
+import { isRealmTest, runRealmTests } from "./run-realm.ts"
+import { runCrashTests } from "./run-crash.ts"
 
 const args = process.argv.slice(2)
 const strict = args.includes("--strict")
@@ -35,6 +37,19 @@ if ("decode-compare".includes(target) || target === "") {
   }
 }
 
+// Stream tests run in iconv-lite's realm, one worker per file.
+for (const r of await runRealmTests(target)) {
+  extraFailures += r.fail
+  console.log(`${r.file} — ${r.pass} pass, ${r.fail} fail`)
+  for (const f of r.failures) console.log(`  × ${f}`)
+}
+
+for (const r of await runCrashTests(target)) {
+  extraFailures += r.fail
+  console.log(`${r.file} (crash test) — ${r.pass} pass, ${r.fail} fail`)
+  for (const f of r.failures) console.log(`  × ${f}`)
+}
+
 // Serve from the WPT root so both relative (resources/...) and absolute
 // (/common/...) test includes resolve. jsdom runs the `.any.js` API tests;
 // mapping tests with query variants are handled by the vm runner above.
@@ -45,7 +60,7 @@ if ("decode-compare".includes(target) || target === "") {
 wptRunner(wptRoot, {
   rootURL: "/",
   setup,
-  filter: (testPath) => /\.any\.html$/.test(testPath) && !isWindowTest(testPath) && testPath.includes(target)
+  filter: (testPath) => /\.any\.html$/.test(testPath) && !isWindowTest(testPath) && !isRealmTest(testPath) && testPath.includes(target)
 })
   .then((failures) => {
     console.log(`\n=== ${failures + extraFailures} failing WPT test(s) against iconv-lite ===`)

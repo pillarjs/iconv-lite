@@ -102,6 +102,40 @@ class IconvTextDecoder {
   }
 }
 
+// https://encoding.spec.whatwg.org/#interface-textdecoderstream
+class IconvTextDecoderStream {
+  declare encoding: string
+  declare fatal: boolean
+  declare ignoreBOM: boolean
+  declare readable: ReadableStream<string>
+  declare writable: WritableStream<AllowSharedBufferSource>
+  constructor (label: unknown = "utf-8", options: TextDecoderOptions = {}) {
+    const normalized = normalizeLabel(label)
+    if (!iconv.encodingExists(normalized)) {
+      throw new RealmRangeError(`The encoding label "${label}" is not supported by iconv-lite.`)
+    }
+    this.encoding = whatwgLabels.get(normalized) || normalized
+    this.fatal = Boolean(options.fatal)
+    this.ignoreBOM = Boolean(options.ignoreBOM)
+    const stream = iconv.decodeWebStream(normalized, { stripBOM: !this.ignoreBOM, fatal: this.fatal })
+    this.readable = stream.readable
+    this.writable = stream.writable as WritableStream<AllowSharedBufferSource>
+  }
+}
+
+// https://encoding.spec.whatwg.org/#interface-textencoderstream
+class IconvTextEncoderStream {
+  declare encoding: string
+  declare readable: ReadableStream<Uint8Array>
+  declare writable: WritableStream<string>
+  constructor () {
+    this.encoding = "utf-8"
+    const stream = iconv.encodeWebStream("utf-8")
+    this.readable = stream.readable as ReadableStream<Uint8Array>
+    this.writable = stream.writable
+  }
+}
+
 class IconvTextEncoder {
   declare encoding: string
   constructor () { this.encoding = "utf-8" }
@@ -114,6 +148,14 @@ interface ShimWindow {
   TypeError?: TypeErrorConstructor
   TextDecoder?: unknown
   TextEncoder?: unknown
+  TextDecoderStream?: unknown
+  TextEncoderStream?: unknown
+}
+
+// Only the stream classes: replacing the global TextDecoder would make iconv-lite call itself.
+export function setupStreams (scope: ShimWindow) {
+  scope.TextDecoderStream = IconvTextDecoderStream
+  scope.TextEncoderStream = IconvTextEncoderStream
 }
 
 export default function setup (window: ShimWindow): asserts window is ShimWindow & { TextDecoder: typeof IconvTextDecoder, TextEncoder: typeof IconvTextEncoder } {
@@ -121,4 +163,5 @@ export default function setup (window: ShimWindow): asserts window is ShimWindow
   RealmTypeError = window.TypeError || TypeError
   window.TextDecoder = IconvTextDecoder
   window.TextEncoder = IconvTextEncoder
+  setupStreams(window)
 }
