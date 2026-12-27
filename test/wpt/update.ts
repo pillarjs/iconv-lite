@@ -44,6 +44,20 @@ const FILES = [
   "encoding/legacy-mb-schinese/gb18030/gb18030-decoder.any.js",
   "encoding/legacy-mb-schinese/gb18030/resources/ranges.js",
   "encoding/resources/encodings.js",
+  // TextDecoderStream / TextEncoderStream, shimmed over decodeWebStream() / encodeWebStream().
+  "encoding/streams/backpressure.any.js",
+  "encoding/streams/decode-attributes.any.js",
+  "encoding/streams/decode-bad-chunks.any.js",
+  "encoding/streams/decode-ignore-bom.any.js",
+  "encoding/streams/decode-incomplete-input.any.js",
+  "encoding/streams/decode-non-utf8.any.js",
+  "encoding/streams/decode-split-character.any.js",
+  "encoding/streams/decode-utf8.any.js",
+  "encoding/streams/encode-bad-chunks.any.js",
+  "encoding/streams/encode-utf8.any.js",
+  "encoding/streams/readable-writable-properties.any.js",
+  "encoding/streams/resources/readable-stream-from-array.js",
+  "encoding/streams/resources/readable-stream-to-array.js",
   "common/sab.js",
   "common/subset-tests.js"
 ]
