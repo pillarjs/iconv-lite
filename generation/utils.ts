@@ -1,6 +1,7 @@
 import fs from "node:fs"
 import { readFile, mkdir, writeFile as writeFileAsync } from "node:fs/promises"
 import path from "node:path"
+import { forEachDerivedRun } from "../encodings/vlq-runs.ts"
 
 // Common utilities used in scripts.
 
@@ -171,6 +172,59 @@ export function generateVlqTable (dbcs: DBCSMap) {
 
 export function writeVlqTable (name: string, dbcs: DBCSMap) {
   writeFile(name, JSON.stringify(generateVlqTable(dbcs)))
+}
+
+// Write a VLQ table without the codes that forEachDerivedRun() computes at load time:
+// the code points in [from, to] the rest of the table leaves out, assigned in order to the codes of `rows`.
+export function writeDerivedVlqTable (name: string, dbcs: DBCSMap, rows: number[][], from: number, to: number) {
+  const full = dbcs as Record<string, number>
+  const derived: Record<string, number> = {}
+  // Simulate the derivation over the full table: codes in `rows` take the next code point not used outside them.
+  const inRows = new Set<number>()
+  for (const row of rows) {
+    for (let lead = row[0]; lead <= row[1]; lead++) {
+      for (let k = 2; k < row.length; k += 2) {
+        for (let trail = row[k]; trail <= row[k + 1]; trail++) inRows.add((lead << 8) | trail)
+      }
+    }
+  }
+  const used = new Set(Object.keys(full).filter((code) => !inRows.has(+code)).map((code) => full[code]))
+  let next = from
+  for (const code of [...inRows].sort((a, b) => a - b)) {
+    while (next <= to && used.has(next)) next++
+    if (next > to) break
+    if (full[code] !== next) throw new Error(name + ": 0x" + code.toString(16) + " breaks the derivation order")
+    derived[code] = next++
+  }
+
+  const reduced = Object.fromEntries(Object.entries(full).filter(([code]) => derived[code] === undefined))
+  const payload = generateVlqTable(reduced)
+
+  // The runtime must rebuild exactly the full table.
+  const rebuilt: Record<number, number> = {}
+  const addRun = (code: number, uCode: number, length: number) => {
+    for (let i = 0; i < length; i++) rebuilt[code + i] = uCode + i
+  }
+  forEachDerivedRun(payload, rows, from, to, addRun)
+  if (Object.keys(rebuilt).length !== Object.keys(full).length ||
+      Object.keys(full).some((code) => rebuilt[+code] !== full[code])) {
+    throw new Error(name + ": the derived table does not match the source")
+  }
+
+  const hex = (n: number) => "0x" + n.toString(16).toUpperCase()
+  const rowsSource = "[" + rows.map((row) => "[" + row.map(hex).join(", ") + "]").join(", ") + "]"
+  fs.writeFileSync(path.join(import.meta.dirname, "../encodings/tables", name + ".ts"),
+    "// Generated encoding table. Its data is built on first use.\n" +
+    "// " + Object.keys(derived).length + " codes are computed from the rest of the table by forEachDerivedRun().\n" +
+    "import { forEachDerivedRun } from \"../vlq-runs.js\"\n" +
+    "import type { AddRun } from \"../vlq-runs.js\"\n\n" +
+    "const payload = " + JSON.stringify(payload) + "\n" +
+    "function table (addRun: AddRun) {\n" +
+    "  forEachDerivedRun(payload, " + rowsSource + ", " + hex(from) + ", " + hex(to) + ", addRun)\n" +
+    "}\n\n" +
+    "export default function getTable () {\n" +
+    "  return table\n" +
+    "}\n")
 }
 
 export function writeFile (name: string, body: string) {

@@ -1,5 +1,5 @@
 import type { DBCSMap } from "./utils.ts"
-import { getFile, parseText, generateTable, writeTable, writeVlqTable, writeFile } from "./utils.ts"
+import { getFile, parseText, generateTable, writeTable, writeVlqTable, writeDerivedVlqTable, writeFile } from "./utils.ts"
 
 const sources = {
   $big5: "https://encoding.spec.whatwg.org/index-big5.txt", // Encodings with $ are not saved. They are used to calculate other encs.
@@ -137,10 +137,11 @@ async function generate () {
     if (data.cp949[i] !== eucKr[i]) { console.log("Warning: EUC-KR from Encoding Standard doesn't match with CP949 from Unicode.com: ", i, data.cp949[i], eucKr[i]) }
   }
 
-  // Write all plain tables as-is.
-  for (const enc in data) {
-    if (enc[0] !== "$") { writeVlqTable(enc, data[enc]) }
-  }
+  // GBK/3 and GBK/4 hold, in Unicode order, the CJK ideographs that GB2312 lacks.
+  writeDerivedVlqTable("cp936", data.cp936, [[0x81, 0xA0, 0x40, 0x7E, 0x80, 0xFE], [0xAA, 0xFE, 0x40, 0x7E, 0x80, 0xA0]], 0x4E00, 0x9FA5)
+  // The Unified Hangul Code extension holds, in Unicode order, the syllables that KS X 1001 lacks.
+  writeDerivedVlqTable("cp949", data.cp949, [[0x81, 0xA0, 0x41, 0x5A, 0x61, 0x7A, 0x81, 0xFE], [0xA1, 0xC6, 0x41, 0x5A, 0x61, 0x7A, 0x81, 0xA0]], 0xAC00, 0xD7A3)
+  writeVlqTable("cp950", data.cp950)
 
   console.log("DBCS encodings regenerated.")
 }

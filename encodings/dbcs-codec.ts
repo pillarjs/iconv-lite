@@ -3,13 +3,14 @@ import { EncodingHandler, EncodingBuffer, getDefaultCharByte } from "../lib/enco
 import { getDefaultCharUnicode, replaceDecodeErrors, asciiPrefixLength, getUnits, NATIVE_ASCII_MIN_BYTES } from "../lib/decoding.js"
 import { encodeAscii, writeCodes, NATIVE_UNITS_LENGTH } from "../lib/encoding.js"
 import { forEachVlqRun } from "./vlq-runs.js"
+import type { AddRun } from "./vlq-runs.js"
 
 // Multibyte codec. In this scheme, a character is represented by 1 or more bytes.
 // Our codec supports UTF-16 surrogates, extensions for GB18030 and unicode sequences.
 // To save memory and initialization time, we build codec tables only when requested.
 
 type GB18030Ranges = { uChars: number[], gbChars: number[] }
-type MappingTable = string | (MappingTable | number)[]
+type MappingTable = string | ((addRun: AddRun) => void) | (MappingTable | number)[]
 interface EncodeSequence {
   [code: number]: number | number[] | EncodeSequence | undefined
   // A code for the sequence so far, or each character's own code (UNASSIGNED if none) when it breaks off.
@@ -253,10 +254,12 @@ class DBCSCodec {
     return node
   }
 
-  // Accept a VLQ payload, a legacy chunk row, or a list of either format.
+  // Accept a VLQ payload, a legacy chunk row, a function that writes runs, or a list of these.
   _addMappingTable (table: MappingTable) {
     if (typeof table === "string") {
       forEachVlqRun(table, this._addVlqRun.bind(this))
+    } else if (typeof table === "function") {
+      table(this._addVlqRun.bind(this))
     } else if (typeof table[0] === "string" && /^[0-9a-f]+$/i.test(table[0])) {
       this._addDecodeChunk(table as [string, ...(string | number)[]])
     } else {

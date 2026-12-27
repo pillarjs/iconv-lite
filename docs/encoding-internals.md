@@ -55,17 +55,26 @@ Every built-in encoding is also a codec of `iconv-lite/codecs`. After any change
 
 ## Table formats
 
-Each file in `encodings/tables/` exports a function that builds its table on first use and caches it, so importing iconv-lite stays cheap. A `_dbcs` definition's `table` returns one table or an array of tables, applied in order. A table uses one of two formats.
+Each file in `encodings/tables/` exports a function that builds its table on first use and caches it, so importing iconv-lite stays cheap. A `_dbcs` definition's `table` returns one table or an array of tables, applied in order. A table uses one of three formats.
 
 ### VLQ runs
 
-Full tables such as `cp936`, `cp949`, `cp950`, `shiftjis` and `jis0212` are a single string, decoded by `forEachVlqRun()` in `encodings/vlq-runs.ts`:
+Full tables such as `cp950`, `shiftjis` and `jis0212` are a single string, decoded by `forEachVlqRun()` in `encodings/vlq-runs.ts`:
 
 ```text
 <first Unicode>.<first DBCS code>.<Unicode gaps>.<run lengths>.<DBCS gaps>
 ```
 
 A run is a range of consecutive DBCS codes that map to consecutive code points. Each number is zig-zag encoded and written in base64 digits of 5 bits plus a continuation bit. `generateVlqTable()` in `generation/utils.ts` writes the format.
+
+### Derived runs
+
+`cp936` and `cp949` are functions that receive the codec's `addRun` callback. Each passes a VLQ payload to `forEachDerivedRun()`, which writes its runs and then computes a region the payload leaves out:
+
+- In `cp936`, GBK/3 and GBK/4 hold the ideographs U+4E00–U+9FA5 that GB2312 lacks, in Unicode order.
+- In `cp949`, the Unified Hangul Code extension holds the syllables U+AC00–U+D7A3 that KS X 1001 lacks, in Unicode order.
+
+Each code in the region takes the next code point that the payload doesn't map. This saves about 4.7 kB of Brotli-compressed data. `writeDerivedVlqTable()` in `generation/utils.ts` writes these tables, and fails if the derived table differs from the source mapping.
 
 ### Chunks
 
