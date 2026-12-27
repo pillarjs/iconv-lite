@@ -13,7 +13,9 @@ const B64_VALUE = (() => {
 
 // Read the three columns in lockstep, writing runs directly into the caller's
 // table instead of allocating substrings and intermediate arrays of VLQ values.
-export function forEachVlqRun (payload: string, addRun: (dbcs: number, uCode: number, length: number) => void) {
+export type AddRun = (dbcs: number, uCode: number, length: number) => void
+
+export function forEachVlqRun (payload: string, addRun: AddRun) {
   let offset = 0
   function read () {
     let value = 0
@@ -48,5 +50,34 @@ export function forEachVlqRun (payload: string, addRun: (dbcs: number, uCode: nu
     offset = dbcsOffset
     dbcs += length + read()
     dbcsOffset = offset
+  }
+}
+
+// Writes the runs of `payload`, then assigns the code points in [from, to] it leaves unmapped, in order,
+// to the codes of `rows` until they run out. Each row is [first lead, last lead, then trail byte ranges].
+export function forEachDerivedRun (payload: string, rows: number[][], from: number, to: number, addRun: AddRun) {
+  const used = new Uint8Array(to - from + 1)
+  forEachVlqRun(payload, (dbcs, uCode, length) => {
+    addRun(dbcs, uCode, length)
+    const start = Math.max(uCode, from)
+    const end = Math.min(uCode + length, to + 1)
+    if (start < end) used.fill(1, start - from, end - from)
+  })
+
+  let next = from
+  for (const row of rows) {
+    for (let lead = row[0]; lead <= row[1]; lead++) {
+      for (let k = 2; k < row.length; k += 2) {
+        for (let trail = row[k], last = row[k + 1]; trail <= last;) {
+          while (next <= to && used[next - from] === 1) next++
+          if (next > to) return
+          let length = 1
+          while (trail + length <= last && next + length <= to && used[next + length - from] === 0) length++
+          addRun((lead << 8) | trail, next, length)
+          trail += length
+          next += length
+        }
+      }
+    }
   }
 }
