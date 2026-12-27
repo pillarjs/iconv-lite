@@ -3,7 +3,7 @@ import iconv from "iconv"
 import npmIconv from "iconv-lite-npm"
 import path from "node:path"
 import { pathToFileURL } from "node:url"
-import { readFileSync } from "node:fs"
+import fs, { readFileSync } from "node:fs"
 import { canonicalEncoding, competitors } from "./competitors.ts"
 
 export interface BenchmarkCase {
@@ -58,12 +58,19 @@ export async function createCases () {
   const iconvPath = path.resolve(process.env.ICONV_LITE_BENCH_ROOT || path.join(import.meta.dirname, ".."))
   const pkg = JSON.parse(readFileSync(path.join(iconvPath, "package.json"), "utf8"))
   const entry = path.resolve(iconvPath, pkg.main || "index.js")
-  const { default: iconvLite } = await import(pathToFileURL(entry).href)
-  const Codec = iconvLite.constructor as new (backend: Backend) => Iconv<Uint8Array>
+  // Each backend loads its own copy of the modules, as an application loads one backend.
+  // Shared code would mix both backends' type feedback in V8 and slow both down.
+  const moduleRoot = path.dirname(path.dirname(entry))
+  const copies = path.join(import.meta.dirname, "../node_modules/.cache/iconv-lite-bench")
+  fs.rmSync(copies, { recursive: true, force: true })
   const implementations: { name: string, codec: Iconv<Uint8Array>, bytes: Uint8ArrayConstructor | typeof Buffer }[] = []
   for (const backend of ["node", "web"]) {
-    const { default: implementation } = await import(pathToFileURL(path.resolve(path.dirname(entry), "../backends", backend + ".js")).href)
-    // Separate instances keep both backends and codec caches alive in the same comparison.
+    const copy = path.join(copies, backend)
+    fs.cpSync(moduleRoot, copy, { recursive: true, filter: (source) => !/[\\/](node_modules|\.git)$/.test(source) })
+    const copiedEntry = path.join(copy, path.relative(moduleRoot, entry))
+    const { default: iconvLite } = await import(pathToFileURL(copiedEntry).href)
+    const Codec = iconvLite.constructor as new (backend: Backend) => Iconv<Uint8Array>
+    const { default: implementation } = await import(pathToFileURL(path.resolve(path.dirname(copiedEntry), "../backends", backend + ".js")).href)
     implementations.push({
       name: `iconv-lite (${backend})`,
       codec: new Codec(implementation),

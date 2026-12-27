@@ -54,7 +54,7 @@ Every implementation receives the same strings and encoded bytes for each case.
 Decode fixtures are prepared once with iconv-lite before timing. The Node backend,
 published iconv-lite and native iconv receive Buffer inputs; the Web backend and
 other competitors receive Uint8Array inputs. Copies are prepared outside the timed call.
-The backends have separate instances and codec caches; competitors run once per case.
+Each backend loads its own copy of the built modules, under `node_modules/.cache/iconv-lite-bench/`, as an application loads one backend. Shared code would mix both backends' type feedback in V8 and slow both down. Competitors run once per case.
 The small and large sizes retain the existing repeat counts of 1 and 100.
 
 Before registering a measurement, the script checks that encoding produces the
