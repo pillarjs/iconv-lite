@@ -23,7 +23,7 @@ function isWindowTest (testPath: string) {
   return WINDOW_TESTS.some((t) => t.file.replace(/\.js$/, ".html") === testPath)
 }
 
-function metaScripts (src: string, dir: string) {
+export function metaScripts (src: string, dir: string) {
   return Array.from(src.matchAll(/^\/\/ META:\s*script=(.+)$/gm)).map((m) => {
     const ref = m[1].trim()
     return ref.startsWith("/") ? path.join(upstream, ref.slice(1)) : path.join(dir, ref)
