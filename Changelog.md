@@ -38,7 +38,7 @@
 
 - Decode ISO-2022-JP and EUC-JP faster on both backends. Long Japanese text decodes about 3–4.5x faster in ISO-2022-JP and 1.3–1.6x in EUC-JP, or 1.7–2.2x in EUC-JP with half-width katakana or JIS X 0212 characters. Plain ASCII in ISO-2022-JP, common in email, decodes about 17x faster on Node.js and 5x on the Web backend at 5,000 characters.
 
-- Support `fatal` in UTF-7 and UTF-7-IMAP. The option was ignored, so ill-formed input such as `abc+` or a non-ASCII byte decoded to `�` without an error; it now throws a `TypeError`. Unpaired surrogates still pass through.
+- Support `fatal` in UTF-7 and UTF-7-IMAP. The option was ignored, so ill-formed input such as `abc+` or a non-ASCII byte decoded to `�` without an error; it now throws a `TypeError`. With `fatal`, unpaired surrogates throw too, as in UTF-16; without it they still pass through.
 
 ### 🐞 Bug fixes
 

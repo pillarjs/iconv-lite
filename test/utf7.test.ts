@@ -147,10 +147,29 @@ describe("UTF-7 codec", function () {
     expect(() => iconv.decode(utils.bytes([0x41, 0x80, 0x42]), "utf-7", { fatal: true })).toThrow(TypeError)
   })
 
-  it("keeps well-formed input and lone surrogates valid when fatal", function () {
+  it("keeps well-formed input valid when fatal", function () {
     expect(iconv.decode(buf("A+ImIDkQ.+-+2D3eMQ-"), "utf-7", { fatal: true })).toBe("A\u2262\u0391.+😱")
-    expect(iconv.decode(buf("+2D0-"), "utf-7", { fatal: true })).toBe("\uD83D")
     expect(iconv.decode(buf("&AOQ-&-"), "utf-7-imap", { fatal: true })).toBe("\u00E4&")
+  })
+
+  it.each([
+    ["a lone high surrogate", "+2D0-"],
+    ["a lone low surrogate", "+3gA-"],
+    ["a high surrogate before ASCII", "+2D0-A"],
+    ["a high surrogate at the end", "+AGEAYtg9"],
+    ["a low surrogate before a carried high surrogate", "+AGHeANg9"],
+    ["a lone surrogate in a long run", "+" + "A".repeat(344) + "2D0-"]
+  ])("throws on %s when fatal", function (_name, input) {
+    expect(() => iconv.decode(buf(input), "utf-7", { fatal: true })).toThrow(TypeError)
+  })
+
+  it("pairs surrogates split across chunks when fatal", function () {
+    const text = "ab😀c" + "😀".repeat(5)
+    const bytes = iconv.encode(text, "utf-7")
+    const decoder = iconv.getDecoder("utf-7", { fatal: true })
+    let res = ""
+    for (let i = 0; i < bytes.length; i++) { res += decoder.write(bytes.subarray(i, i + 1)) }
+    expect(res + (decoder.end() ?? "")).toBe(text)
   })
 
   it("starts over after a fatal write", function () {

@@ -308,6 +308,7 @@ class Utf7Decoder {
   declare sawBase64: boolean
   declare units: Uint16Array<ArrayBuffer>
   #fatal: boolean
+  #highSurrogate: string
 
   constructor (shiftIn: string, inv: Int8Array, imap: boolean, fatal: boolean, backend: Backend) {
     this.backend = backend
@@ -315,6 +316,7 @@ class Utf7Decoder {
     this.inv = inv
     this.imap = imap
     this.#fatal = fatal
+    this.#highSurrogate = "" // With fatal: a high surrogate whose pair may come in the next write.
 
     this.inBase64 = false
     this.pending = "" // Base64 carried from the previous chunk, fewer than 8 characters.
@@ -328,9 +330,28 @@ class Utf7Decoder {
       this.inBase64 = false
       this.pending = ""
       this.sawBase64 = false
+      this.#highSurrogate = ""
       throw new TypeError("Invalid UTF-7 sequence")
     }
     return "\uFFFD"
+  }
+
+  // With fatal, unpaired surrogates are errors too, as in UTF-16.
+  #checkSurrogates (result: string, final: boolean) {
+    if (this.#highSurrogate) {
+      result = this.#highSurrogate + result
+      this.#highSurrogate = ""
+    }
+    if (result.isWellFormed()) return result
+    const last = result.charCodeAt(result.length - 1)
+    if (!final && last >= 0xd800 && last <= 0xdbff) {
+      const head = result.slice(0, -1)
+      if (head.isWellFormed()) {
+        this.#highSurrogate = result.slice(-1)
+        return head
+      }
+    }
+    return this.#invalid()
   }
 
   // `length % 4` must not be 1: atob() and fromBase64() reject it. Lone surrogates pass through.
@@ -447,7 +468,7 @@ class Utf7Decoder {
           const aligned = accumulated.length - (accumulated.length % 8)
           result += this._decodeBase64(accumulated.slice(0, aligned))
           this.pending = accumulated.slice(aligned)
-          return result
+          return this.#fatal ? this.#checkSurrogates(result, false) : result
         }
         const runChars = this.pending + chars.slice(cursor, runEnd)
         this.pending = ""
@@ -465,13 +486,14 @@ class Utf7Decoder {
       }
     }
 
-    return result
+    return this.#fatal ? this.#checkSurrogates(result, false) : result
   }
 
   end () {
     // The closing "-" is optional at the end of input.
     let result = ""
     if (this.inBase64) result = this.sawBase64 ? this._decodeRun(this.pending) : this.#invalid()
+    if (this.#fatal) result = this.#checkSurrogates(result, true)
     this.inBase64 = false
     this.pending = ""
     this.sawBase64 = false
