@@ -16,7 +16,7 @@ WPT_BACKEND=web npm run test:wpt                  # Same, against iconv-lite/web
 ```
 
 The tests use the Node backend by default; `WPT_BACKEND=web` switches to `iconv-lite/web`.
-API and mapping checks run in Node. The `streams/` tests run in a worker thread, in iconv-lite's own realm: from jsdom's realm, even Node's native streams fail the backpressure tests. Crash tests run there too, and pass when their scripts finish without an uncaught error. Browser/XHR and iframe variants are not covered.
+API and mapping checks run in Node. The `streams/` tests run in a worker thread, in iconv-lite's own realm: from jsdom's realm, even Node's native streams fail the backpressure tests. Crash tests run there too, and pass when their scripts finish without an uncaught error. The encoder pages also run in worker threads: a minimal DOM encodes their `<a href>` URLs and form submissions with iconv-lite, following the URL Standard's [percent-encode after encoding](https://url.spec.whatwg.org/#string-percent-encode-after-encoding). Browser/XHR and iframe decoder variants are not covered.
 CI fails on any assertion failure (`--strict`) and generates the conformance report.
 
 To refresh tests and mapping tables:
