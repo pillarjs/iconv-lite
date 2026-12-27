@@ -50,4 +50,10 @@ describe("iconv-lite/codecs", function () {
     expect(codecs.utf16le.encode("a", { addBOM: true })).toStrictEqual(Uint8Array.of(0xFF, 0xFE, 0x61, 0x00))
     expect(codecs.utf16.decode(Uint8Array.of(0x00, 0x61), { defaultEncoding: "utf-16be" })).toBe("a")
   })
+
+  it("resolves defaultEncoding among the codec's own byte orders", function () {
+    expect(codecs.utf16.decode(Uint8Array.of(0x00, 0x61), { defaultEncoding: "unicodeFFFE" })).toBe("a")
+    expect(codecs.utf32.decode(Uint8Array.of(0x00, 0x00, 0x00, 0x61), { defaultEncoding: "UCS-4BE" })).toBe("a")
+    expect(() => codecs.utf16.decode(Uint8Array.of(0x61, 0x00), { defaultEncoding: "utf-8" })).toThrow("Encoding not recognized: 'utf-8'")
+  })
 })
