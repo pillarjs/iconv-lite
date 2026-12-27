@@ -57,8 +57,10 @@ class Iso2022JpCodec {
 
   createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>) {
     const encoder = new Iso2022JpEncoder(this, iconv.backend, options)
-    return options?.invalidCharHandler
-      ? new TextEncoderWithHandler(encoder, iconv.backend, options.invalidCharHandler, "iso-2022-jp", char => {
+    const handler = options?.invalidCharHandler
+    return handler
+      // SO, SI and ESC are errors "with U+FFFD": https://encoding.spec.whatwg.org/#iso-2022-jp-encoder
+      ? new TextEncoderWithHandler(encoder, iconv.backend, (char, index) => handler(char === "\x0e" || char === "\x0f" || char === "\x1b" ? "\uFFFD" : char, index), "iso-2022-jp", char => {
         const code = remapCodePoint(char.codePointAt(0)!)
         return (code < 0x80 && code !== 0x0e && code !== 0x0f && code !== ESC) ||
           code === 0xa5 || code === 0x203e || (code <= 0xffff && this.encodeTable[code] !== 0)
