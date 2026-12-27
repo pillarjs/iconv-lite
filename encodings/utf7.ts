@@ -71,6 +71,7 @@ const FROM_BASE64_MIN_UNITS = 128
 const SMALL_RUN_MAX_UNITS = 40
 
 const NON_ASCII = /[\u0080-\uffff]/g
+const HIGH_SURROGATE_AT_END = /[\uD800-\uDBFF]$/
 
 // Bounds the argument count of String.fromCharCode.apply().
 const CHARS_CHUNK = 8192
@@ -338,20 +339,13 @@ class Utf7Decoder {
 
   // With fatal, unpaired surrogates are errors too, as in UTF-16.
   #checkSurrogates (result: string, final: boolean) {
-    if (this.#highSurrogate) {
-      result = this.#highSurrogate + result
-      this.#highSurrogate = ""
+    result = this.#highSurrogate + result
+    this.#highSurrogate = ""
+    if (!final && HIGH_SURROGATE_AT_END.test(result)) {
+      this.#highSurrogate = result.slice(-1)
+      result = result.slice(0, -1)
     }
-    if (result.isWellFormed()) return result
-    const last = result.charCodeAt(result.length - 1)
-    if (!final && last >= 0xd800 && last <= 0xdbff) {
-      const head = result.slice(0, -1)
-      if (head.isWellFormed()) {
-        this.#highSurrogate = result.slice(-1)
-        return head
-      }
-    }
-    return this.#invalid()
+    return result.isWellFormed() ? result : this.#invalid()
   }
 
   // `length % 4` must not be 1: atob() and fromBase64() reject it. Lone surrogates pass through.
