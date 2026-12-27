@@ -13,7 +13,7 @@
 * Intuitive encode/decode API, including Streaming support.
 * Native ES modules for Node.js and browsers, with automatic backend selection in compatible bundlers.
 * Typescript [type definition file](https://github.com/ashtuchkin/iconv-lite/blob/master/lib/index.ts) included.
-* React Native is supported (need to install `stream` module to enable Streaming API).
+* In React Native, import `iconv-lite/web`. [Web Streams](./docs/streaming.md#web-streams) require a global `TransformStream`, either built in or provided by a polyfill.
 
 ## Usage
 
