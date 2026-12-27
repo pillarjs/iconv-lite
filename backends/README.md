@@ -23,28 +23,9 @@ The reasoning behind this choice is the following:
    backends (Buffer can be interchanged with Uint8Array) that is not sacrificing performance.
 
 ## Backend interface
-```typescript
 
-BackendBytes = .. // Depends on the backend
-
-interface IconvLiteBackend {
-    // Encoder output: allocBytes() -> use Uint8Array -> bytesToResult().
-    allocBytes(numBytes: int, fill: int): Uint8Array;
-    // Optional: a shared buffer for output usually much shorter than numBytes. bytesToResult() copies it.
-    allocScratch?(numBytes: int): Uint8Array;
-    bytesToResult(bytes: Uint8Array, finalLen: int): BackendBytes;
-    concatByteResults(bufs: BackendBytes[]): BackendBytes;
-    
-    // Optional: native read of UTF-16 code units from `start` into a shared array, up to its length.
-    readUnits?(str: string, start: int): Uint16Array;
-
-    // Decoder output: allocRawChars -> use Uint16Array -> rawCharsToResult().
-    allocRawChars(numChars: int): Uint16Array;
-    rawCharsToResult(rawChars: Uint16Array, finalLen: int): string;
-
-    // TODO: We'll likely add some more methods here for additional performance
-};
-```
+See the [`Backend` type definition](../lib/iconv.ts) for all required and optional methods.
+The [external encoding guide](../docs/encoding-packages.md#backend-interface) explains how codecs use the backend.
 
 ## Codec pseudocode
 ```js
