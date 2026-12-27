@@ -13,7 +13,7 @@ import { WINDOW_TESTS, isWindowTest, runWindowTest } from "./run-window.ts"
 import { runDecodeCompare } from "./decode-compare.ts"
 import { isRealmTest, runRealmTests } from "./run-realm.ts"
 import { runCrashTests } from "./run-crash.ts"
-import { runEncodeTests } from "./run-encode.ts"
+import { runPageTests } from "./run-pages.ts"
 import pkg from "../../package.json" with { type: "json" }
 const { version } = pkg
 
@@ -81,7 +81,7 @@ wptRunner(wptRoot, {
     // Append the stream tests, run in iconv-lite's realm.
     for (const r of await runRealmTests()) files.push({ ...r, file: r.file.replace(/\.js$/, ".html") })
     for (const r of await runCrashTests()) files.push(r)
-    for (const r of await runEncodeTests()) files.push(r)
+    for (const r of await runPageTests()) files.push(r)
 
     // Append the vm-based window tests (Node.js-style runner).
     for (const t of WINDOW_TESTS) {

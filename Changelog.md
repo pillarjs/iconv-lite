@@ -40,7 +40,7 @@
 
 ### 🐞 Bug fixes
 
-- Pass `"\uFFFD"` to `invalidCharHandler` for the control characters SO, SI and ESC in ISO-2022-JP, as the Encoding Standard reports these errors. A handler that writes HTML character references, as browsers do in forms and URLs, now gives `&#65533;` instead of `&#14;`. Output without a handler is unchanged. The Encoding Standard's encoder tests from Web Platform Tests now run in CI on both backends: over 760,000 assertions for Big5, EUC-JP, ISO-2022-JP, Shift_JIS, EUC-KR, GBK, gb18030 and the single-byte encodings.
+- Pass `"\uFFFD"` to `invalidCharHandler` for the control characters SO, SI and ESC in ISO-2022-JP, as the Encoding Standard reports these errors. A handler that writes HTML character references, as browsers do in forms and URLs, now gives `&#65533;` instead of `&#14;`. Output without a handler is unchanged. The Encoding Standard's encoder and decoder tests from Web Platform Tests now run in CI on both backends: over 1.1 million assertions for Big5, EUC-JP, ISO-2022-JP, Shift_JIS, EUC-KR, GBK, gb18030 and the single-byte encodings.
 
 - Accept the same chunks in Web Streams as `TextDecoderStream` and `TextEncoderStream`. `decodeWebStream()` rejected an `ArrayBuffer`, `SharedArrayBuffer`, `DataView` or any view other than `Uint8Array`; it now decodes them, and a detached buffer as no bytes. `encodeWebStream()` rejected chunks that are not strings; it now encodes their string conversion, so `42` encodes as `"42"`. The Encoding Standard's stream tests from Web Platform Tests now run in CI on both backends.
 

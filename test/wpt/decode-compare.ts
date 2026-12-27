@@ -1,7 +1,7 @@
 import { pathToFileURL } from "node:url"
 // Conformance check for the legacy multi-byte decoders that ship no TextDecoder
-// `.any.js` test upstream (shift_jis / euc-jp / euc-kr / big5 — only iframe/XHR
-// tests exist). Following how TextDecoder polyfills are compared in practice, it
+// `.any.js` test upstream (shift_jis / euc-jp / euc-kr / big5). WPT's decoder pages
+// cover only the characters their encoder produces. Following TextDecoder polyfills, it
 // generates the canonical bytes for every assigned pointer from the WHATWG index
 // tables and the Shift_JIS EUDC decoder range (spec byte arithmetic) and asserts
 //   new TextDecoder(enc).decode(bytes) === String.fromCodePoint(codePoint)
