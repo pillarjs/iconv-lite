@@ -16,6 +16,8 @@
 
 ### 🚀 Improvements
 
+- Make the UTF-8, CESU-8, binary, hex and Base64 codecs of `iconv-lite/codecs` 0.6–1.1 kB smaller after Brotli compression, for example 4.3 kB to 3.5 kB for UTF-8. Each now bundles only its own codec class instead of all five. `iconv-lite/encodings/internal.js` now has named exports only, like the other codec modules.
+
 - Shrink the published package by 40 kB unpacked, from 484 kB to 444 kB. Each `iconv-lite/codecs` export is now one `codec()` call instead of six generated functions, so `index-codecs.js` drops from 49.5 kB to 9 kB. Rollup, rolldown and Vite production builds still include only the codecs an application imports: about 4.2 kB for UTF-8 after Brotli compression, 0.2 kB more than before. esbuild doesn't analyze `codec()`, so it bundles every codec and table, about 300 kB minified.
 
 - Shrink the published type declarations by 7.1 kB. The named exports of `iconv-lite` and `iconv-lite/web`, such as `encode` and `decode`, are now typed by reference, like `Iconv["encode"]`, instead of repeating each signature. The double-byte definitions in `iconv-lite/encodings/dbcs-data.js` share the new `DBCSDefinition` type. Types, runtime behavior and bundle sizes are unchanged.

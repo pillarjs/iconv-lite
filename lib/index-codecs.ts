@@ -2,7 +2,7 @@
 // Bundlers that analyze codec() as side-effect free drop the codecs and tables that an application doesn't import.
 import type { NamedCodec } from "./codecs.js"
 import { codec } from "./codecs.js"
-import internal from "../encodings/internal.js"
+import * as internalModule from "../encodings/internal.js"
 import * as utf16Module from "../encodings/utf16.js"
 import * as utf32Module from "../encodings/utf32.js"
 import * as utf7Module from "../encodings/utf7.js"
@@ -16,11 +16,11 @@ import * as sbcsGenerated from "../encodings/sbcs-data-generated.js"
 export type { NamedCodec }
 export type { EncodeOptions, DecodeOptions, EncoderStream, DecoderStream } from "./iconv.js"
 
-export const utf8: NamedCodec = codec(internal, "utf8")
-export const cesu8: NamedCodec = codec(internal, "cesu8")
-export const binary: NamedCodec = codec(internal, "binary")
-export const base64: NamedCodec = codec(internal, "base64")
-export const hex: NamedCodec = codec(internal, "hex")
+export const base64: NamedCodec = codec({ _bytes: internalModule._bytes, base64: internalModule.base64 }, "base64")
+export const binary: NamedCodec = codec({ _bytes: internalModule._bytes, binary: internalModule.binary }, "binary")
+export const cesu8: NamedCodec = codec({ _cesu8: internalModule._cesu8, cesu8: internalModule.cesu8 }, "cesu8")
+export const hex: NamedCodec = codec({ _bytes: internalModule._bytes, hex: internalModule.hex }, "hex")
+export const utf8: NamedCodec = codec({ _utf8: internalModule._utf8, utf8: internalModule.utf8 }, "utf8")
 export const utf32: NamedCodec = codec(utf32Module, "utf32")
 export const utf32be: NamedCodec = codec(utf32Module, "utf32be")
 export const utf32le: NamedCodec = codec(utf32Module, "utf32le")

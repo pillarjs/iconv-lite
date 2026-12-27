@@ -1,4 +1,5 @@
 import type { Backend, WebIconv, EncodeOptions, DecodeOptions, EncoderStream, DecoderStream } from "../lib/iconv.js"
+import type { CodecConstructor } from "../lib/encoding-registry.js"
 // Keep streaming state here and delegate platform-specific conversions to the
 // backend: native Buffer operations in Node, Web APIs and typed arrays in browsers.
 
@@ -9,46 +10,66 @@ import { BOM_BYTES } from "../lib/bom-handling.js"
 // ------------------------------------------------------------------------------
 
 type NativeEncoding = "utf8" | "binary" | "hex" | "base64"
-interface InternalOptions { encodingName: NativeEncoding | "cesu8", bomAware?: boolean }
+interface InternalOptions { encodingName: string, bomAware?: boolean }
 
-class InternalCodec {
-  declare enc: NativeEncoding | "cesu8"
+// One codec class per encoding family, so iconv-lite/codecs bundles only the classes a codec uses.
+class Utf8Codec {
   declare bomAware: boolean | undefined
 
   constructor (codecOptions: InternalOptions) {
-    this.enc = codecOptions.encodingName
     this.bomAware = codecOptions.bomAware
   }
 
   createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>): EncoderStream<Bytes> {
-    if ((this.enc === "hex" || this.enc === "base64") && options?.invalidCharHandler !== undefined) {
-      throw new TypeError("invalidCharHandler is not supported for " + this.enc)
-    }
-    if (this.enc === "base64") {
-      return new InternalEncoderBase64(iconv.backend)
-    } else if (this.enc === "utf8") {
-      const encoder = new InternalEncoderUtf8(iconv.backend)
-      return typeof options?.invalidCharHandler === "function"
-        ? new TextEncoderWithHandler(encoder, iconv.backend, options.invalidCharHandler, this.enc, isUnicodeScalar, "\uFFFD")
-        : encoder
-    } else if (this.enc === "cesu8") {
-      return new InternalEncoderCesu8(iconv.backend)
-    }
-    const encoder = new InternalEncoder(iconv.backend, this.enc)
-    return this.enc === "binary" && typeof options?.invalidCharHandler === "function"
-      ? new TextEncoderWithHandler(encoder, iconv.backend, options.invalidCharHandler, this.enc, isBinaryCharacter)
+    const encoder = new InternalEncoderUtf8(iconv.backend)
+    return typeof options?.invalidCharHandler === "function"
+      ? new TextEncoderWithHandler(encoder, iconv.backend, options.invalidCharHandler, "utf8", isUnicodeScalar, "\uFFFD")
       : encoder
   }
 
-  createDecoder (options: DecodeOptions | undefined, iconv: WebIconv): DecoderStream {
-    if (this.enc === "utf8") {
-      return new InternalDecoder(options)
-    } else if (this.enc === "cesu8") {
-      return new InternalDecoderCesu8(getDefaultCharUnicode(options), !!options?.fatal)
-    } else if (this.enc === "base64") {
-      return new InternalDecoderBase64(iconv.backend)
+  createDecoder (options: DecodeOptions | undefined): DecoderStream {
+    return new InternalDecoder(options)
+  }
+}
+
+class Cesu8Codec {
+  declare bomAware: boolean | undefined
+
+  constructor (codecOptions: InternalOptions) {
+    this.bomAware = codecOptions.bomAware
+  }
+
+  createEncoder<Bytes extends Uint8Array> (_options: EncodeOptions | undefined, iconv: WebIconv<Bytes>): EncoderStream<Bytes> {
+    return new InternalEncoderCesu8(iconv.backend)
+  }
+
+  createDecoder (options: DecodeOptions | undefined): DecoderStream {
+    return new InternalDecoderCesu8(getDefaultCharUnicode(options), !!options?.fatal)
+  }
+}
+
+class BytesCodec {
+  declare enc: "binary" | "hex" | "base64"
+
+  constructor (codecOptions: InternalOptions) {
+    this.enc = codecOptions.encodingName as BytesCodec["enc"]
+  }
+
+  createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>): EncoderStream<Bytes> {
+    if (this.enc === "binary") {
+      const encoder = new InternalEncoder(iconv.backend, this.enc)
+      return typeof options?.invalidCharHandler === "function"
+        ? new TextEncoderWithHandler(encoder, iconv.backend, options.invalidCharHandler, this.enc, isBinaryCharacter)
+        : encoder
     }
-    return new InternalDecoderBytes(iconv.backend, this.enc)
+    if (options?.invalidCharHandler !== undefined) {
+      throw new TypeError("invalidCharHandler is not supported for " + this.enc)
+    }
+    return this.enc === "base64" ? new InternalEncoderBase64(iconv.backend) : new InternalEncoder(iconv.backend, this.enc)
+  }
+
+  createDecoder (_options: DecodeOptions | undefined, iconv: WebIconv): DecoderStream {
+    return this.enc === "base64" ? new InternalDecoderBase64(iconv.backend) : new InternalDecoderBytes(iconv.backend, this.enc)
   }
 }
 
@@ -345,19 +366,18 @@ class InternalEncoderUtf8<Bytes extends Uint8Array> {
 }
 
 // Export the internal encodings shared by Node and browsers.
+// iconv-lite/codecs imports each codec class by name; see generation/gen-codecs.ts.
 
-export default {
-  // Encodings
-  utf8: { type: "_internal", bomAware: true },
-  cesu8: { type: "_internal", bomAware: true },
-  unicode11utf8: "utf8",
+export const utf8 = { type: "_utf8", bomAware: true }
+export const cesu8 = { type: "_cesu8", bomAware: true }
+export const unicode11utf8 = "utf8"
 
-  // NOTE: utf-16le/ucs2 are in utf16.js.
+// NOTE: utf-16le/ucs2 are in utf16.js.
 
-  binary: { type: "_internal" },
-  base64: { type: "_internal" },
-  hex: { type: "_internal" },
+export const binary = { type: "_bytes" }
+export const base64 = { type: "_bytes" }
+export const hex = { type: "_bytes" }
 
-  // Codec.
-  _internal: InternalCodec
-}
+export const _utf8: CodecConstructor = Utf8Codec
+export const _cesu8: CodecConstructor = Cesu8Codec
+export const _bytes: CodecConstructor = BytesCodec

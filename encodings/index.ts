@@ -1,7 +1,7 @@
 import type { EncodingDefinitions } from "../lib/encoding-registry.js"
 
 // Keep imports explicit so this registry also works in browsers.
-import internal from "./internal.js"
+import * as internal from "./internal.js"
 import * as utf32 from "./utf32.js"
 import * as utf16 from "./utf16.js"
 import * as utf7 from "./utf7.js"

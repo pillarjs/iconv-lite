@@ -15,11 +15,10 @@ spawnSync(process.execPath, [tsc, "-p", "tsconfig.build.json", "--outDir", outDi
 const load = (file: string) => import(pathToFileURL(path.join(outDir, "encodings", file)).href)
 
 const registry = (await load("index.js")).default()
-const internal = (await load("internal.js")).default
 // Codec classes that need their whole module, such as UTF-16's BOM detection using UTF-16LE.
 const codecModules = ["utf16", "utf32", "utf7", "eucjp", "iso2022jp"]
 const namespaces: Record<string, Record<string, unknown>> = {}
-for (const name of [...codecModules, "dbcs-data", "sbcs-data", "sbcs-data-generated"]) {
+for (const name of [...codecModules, "internal", "dbcs-data", "sbcs-data", "sbcs-data-generated"]) {
   namespaces[name] = await load(name + ".js")
 }
 const dataImports: Record<string, string> = { "dbcs-data": "dbcsData", "sbcs-data": "sbcsData", "sbcs-data-generated": "sbcsGenerated" }
@@ -45,8 +44,10 @@ for (const [key, definition] of Object.entries(registry)) {
     if (!module) throw new Error("Codec not found in a codec module: " + key)
     definitions = module + "Module"
     used.add(module)
-  } else if (internal[key] === definition) {
-    definitions = "internal"
+  } else if (namespaces.internal[key] === definition) {
+    // Name only this encoding's codec class, so the other internal codecs stay out of its bundle.
+    const type = (definition as { type: string }).type
+    definitions = `{ ${type}: internalModule.${type}, ${key}: internalModule.${key} }`
     used.add("internal")
   } else {
     const type = (definition as { type: string }).type
@@ -61,7 +62,7 @@ for (const [key, definition] of Object.entries(registry)) {
 const imports = [
   "import type { NamedCodec } from \"./codecs.js\"",
   "import { codec } from \"./codecs.js\"",
-  ...(used.has("internal") ? ["import internal from \"../encodings/internal.js\""] : []),
+  ...(used.has("internal") ? ["import * as internalModule from \"../encodings/internal.js\""] : []),
   ...codecModules.filter(module => used.has(module)).map(module => `import * as ${module}Module from "../encodings/${module}.js"`),
   ...(used.has("_dbcs") ? ["import { _dbcs } from \"../encodings/dbcs-codec.js\""] : []),
   ...(used.has("_sbcs") ? ["import { _sbcs } from \"../encodings/sbcs-codec.js\""] : []),
