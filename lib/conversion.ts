@@ -13,7 +13,7 @@ export default abstract class Converter<Bytes extends Uint8Array = Uint8Array, A
 
   /**
    * Returns a codec object for the given `encoding`.
-   * @throws If the `encoding` is not recognized.
+   * @throws {RangeError} If the `encoding` is not recognized.
    */
   abstract getCodec (encoding: Encoding): Codec<Bytes>
 
@@ -64,7 +64,7 @@ export default abstract class Converter<Bytes extends Uint8Array = Uint8Array, A
         }
 
         default:
-          throw new Error("Encoding not recognized: '" + encoding + "' (searched as: '" + enc + "')")
+          throw new RangeError("Encoding not recognized: '" + encoding + "' (searched as: '" + enc + "')")
       }
     }
   }

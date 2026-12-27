@@ -87,8 +87,9 @@ describe("Generic UTF8-UCS2 tests", function () {
   })
 
   it("Throws on unknown encodings", function () {
-    expect(function () { iconv.encode("a", "xxx") }).toThrowError()
-    expect(function () { iconv.decode(Uint8Array.of(0x61), "xxx") }).toThrowError()
+    // A RangeError, as TextDecoder: https://encoding.spec.whatwg.org/#dom-textdecoder
+    expect(function () { iconv.encode("a", "xxx") }).toThrowError(RangeError)
+    expect(function () { iconv.decode(Uint8Array.of(0x61), "xxx") }).toThrowError(RangeError)
   })
 
   it("Opt-in fatal mode throws on invalid utf8, replaces by default", function () {

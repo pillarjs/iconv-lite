@@ -186,7 +186,7 @@ export default class Iconv<Bytes extends Uint8Array = Uint8Array> extends Conver
 
   /**
    * Returns a codec object for the given `encoding`.
-   * @throws If the `encoding` is not recognized.
+   * @throws {RangeError} If the `encoding` is not recognized.
    */
   getCodec (encoding: Encoding): Codec<Bytes> {
     // Labels seen before, such as "windows-1251", need no normalization on each call.
