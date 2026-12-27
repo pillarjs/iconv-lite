@@ -40,6 +40,8 @@
 
 ### 🐞 Bug fixes
 
+- Throw a `TypeError` on invalid CESU-8 input when `fatal` is set, as the documentation says. The CESU-8 decoder ignored the option and returned `U+FFFD`, so `fatal` could not detect corrupt input. A failed write leaves the decoder's state unchanged, and a truncated character at the end throws from `end()`. Valid input, including the Modified UTF-8 NUL (`C0 80`) and surrogate pairs, decodes as before.
+
 - Pass `"\uFFFD"` to `invalidCharHandler` for the control characters SO, SI and ESC in ISO-2022-JP, as the Encoding Standard reports these errors. A handler that writes HTML character references, as browsers do in forms and URLs, now gives `&#65533;` instead of `&#14;`. Output without a handler is unchanged. The Encoding Standard's encoder and decoder tests from Web Platform Tests now run in CI on both backends: over 1.1 million assertions for Big5, EUC-JP, ISO-2022-JP, Shift_JIS, EUC-KR, GBK, gb18030 and the single-byte encodings.
 
 - Accept the same chunks in Web Streams as `TextDecoderStream` and `TextEncoderStream`. `decodeWebStream()` rejected an `ArrayBuffer`, `SharedArrayBuffer`, `DataView` or any view other than `Uint8Array`; it now decodes them, and a detached buffer as no bytes. `encodeWebStream()` rejected chunks that are not strings; it now encodes their string conversion, so `42` encodes as `"42"`. The Encoding Standard's stream tests from Web Platform Tests now run in CI on both backends.

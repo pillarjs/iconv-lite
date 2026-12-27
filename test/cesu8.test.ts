@@ -28,4 +28,31 @@ describe("CESU-8 codec", function () {
     expect(iconv.decode(utils.bytes("41 c1 81 42"), "cesu8")).toBe("A\uFFFDB")
     expect(iconv.decode(utils.bytes("41 80 42"), "cesu8")).toBe("A\uFFFDB")
   })
+
+  it.each([
+    ["a stray continuation byte", "41 80"],
+    ["an overlong two-byte code", "c1 81"],
+    ["an overlong three-byte code", "e0 81 81"],
+    ["a four-byte lead", "f0 9f 98 80"],
+    ["a lead byte cut short by another lead", "e2 82 41"],
+    ["a truncated code at the end", "e2 82"]
+  ])("throws on %s when fatal", function (_, hex) {
+    expect(() => iconv.decode(utils.bytes(hex), "cesu8", { fatal: true })).toThrow(TypeError)
+  })
+
+  it("keeps the Modified UTF-8 NUL and surrogates valid when fatal", function () {
+    expect(iconv.decode(utils.bytes("41 c0 80 42 ed a0 bd ed b8 b1"), "cesu8", { fatal: true })).toBe("A\u0000B😱")
+  })
+
+  it("rejects a fatal write without losing the decoder's state", function () {
+    const decoder = iconv.getDecoder("cesu8", { fatal: true })
+    expect(decoder.write(utils.bytes("e2"))).toBe("")
+    expect(decoder.write(utils.bytes("82"))).toBe("")
+    expect(decoder.write(utils.bytes("ac"))).toBe("€")
+    expect(() => decoder.write(utils.bytes("41 80"))).toThrow(TypeError)
+    expect(decoder.write(utils.bytes("42"))).toBe("B")
+    expect(decoder.write(utils.bytes("e2 82"))).toBe("")
+    expect(() => decoder.end()).toThrow(TypeError)
+    expect(decoder.end()).toBeUndefined()
+  })
 })

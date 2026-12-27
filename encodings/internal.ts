@@ -44,7 +44,7 @@ class InternalCodec {
     if (this.enc === "utf8") {
       return new InternalDecoder(options)
     } else if (this.enc === "cesu8") {
-      return new InternalDecoderCesu8(getDefaultCharUnicode(options))
+      return new InternalDecoderCesu8(getDefaultCharUnicode(options), !!options?.fatal)
     } else if (this.enc === "base64") {
       return new InternalDecoderBase64(iconv.backend)
     }
@@ -234,14 +234,22 @@ class InternalDecoderCesu8 {
   declare contBytes: number
   declare accBytes: number
   #defaultCharUnicode: string
+  #fatal: boolean
 
   get [BOM_BYTES] () { return CESU8_BOM }
 
-  constructor (defaultCharUnicode: string) {
+  constructor (defaultCharUnicode: string, fatal: boolean) {
     this.acc = 0
     this.contBytes = 0
     this.accBytes = 0
     this.#defaultCharUnicode = defaultCharUnicode
+    this.#fatal = fatal
+  }
+
+  // write() stores its state only at the end, so a fatal error rejects the whole write.
+  #invalid () {
+    if (this.#fatal) throw new TypeError("Invalid CESU-8 sequence")
+    return this.#defaultCharUnicode
   }
 
   write (buf: Uint8Array) {
@@ -251,7 +259,7 @@ class InternalDecoderCesu8 {
       const curByte = buf[i]
       if ((curByte & 0xC0) !== 0x80) { // Leading byte
         if (contBytes > 0) { // Previous code is invalid
-          res += this.#defaultCharUnicode
+          res += this.#invalid()
           contBytes = 0
         }
 
@@ -264,7 +272,7 @@ class InternalDecoderCesu8 {
           acc = curByte & 0x0F
           contBytes = 2; accBytes = 1
         } else { // Four or more are not supported for CESU-8.
-          res += this.#defaultCharUnicode
+          res += this.#invalid()
         }
       } else { // Continuation byte
         if (contBytes > 0) { // We're waiting for it.
@@ -273,16 +281,16 @@ class InternalDecoderCesu8 {
           if (contBytes === 0) {
             // Check for overlong encoding, but support Modified UTF-8 (encoding NULL as C0 80)
             if (accBytes === 2 && acc < 0x80 && acc > 0) {
-              res += this.#defaultCharUnicode
+              res += this.#invalid()
             } else if (accBytes === 3 && acc < 0x800) {
-              res += this.#defaultCharUnicode
+              res += this.#invalid()
             } else {
               // Actually add character.
               res += String.fromCharCode(acc)
             }
           }
         } else { // Unexpected continuation byte
-          res += this.#defaultCharUnicode
+          res += this.#invalid()
         }
       }
     }
@@ -293,7 +301,7 @@ class InternalDecoderCesu8 {
   end () {
     if (this.contBytes > 0) {
       this.contBytes = 0
-      return this.#defaultCharUnicode
+      return this.#invalid()
     }
   }
 }
