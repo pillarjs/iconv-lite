@@ -5,24 +5,27 @@
 
 const B64 = "ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789+/"
 
-const B64_VALUE = (() => {
+// Built on first use: module-level code would stay in every bundle that imports this file.
+let B64_VALUE: Uint8Array | undefined
+function getB64Value () {
   const table = new Uint8Array(128).fill(255)
   for (let i = 0; i < B64.length; i++) { table[B64.charCodeAt(i)] = i }
   return table
-})()
+}
 
 // Read the three columns in lockstep, writing runs directly into the caller's
 // table instead of allocating substrings and intermediate arrays of VLQ values.
 export type AddRun = (dbcs: number, uCode: number, length: number) => void
 
 export function forEachVlqRun (payload: string, addRun: AddRun) {
+  const b64Value = B64_VALUE ||= getB64Value()
   let offset = 0
   function read () {
     let value = 0
     let multiplier = 1
     let digit
     do {
-      digit = B64_VALUE[payload.charCodeAt(offset++)]
+      digit = b64Value[payload.charCodeAt(offset++)]
       // Four-byte DBCS addresses require more than 32 bits after zig-zag encoding.
       value += (digit & 31) * multiplier
       multiplier *= 32

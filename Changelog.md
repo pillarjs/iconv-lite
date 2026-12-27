@@ -16,6 +16,8 @@
 
 ### 🚀 Improvements
 
+- Make each `iconv-lite/codecs` bundle about 0.35 kB smaller after Brotli compression, for example 5.2 kB to 4.8 kB for UTF-8 and 6.8 kB to 6.4 kB for x-user-defined. The package now declares `"sideEffects": false`, so bundlers drop modules an application doesn't use, such as UTF-7. Lookup tables in shared modules, such as the VLQ decoder's, are now built on first use instead of on import.
+
 - Shrink the GBK, GB18030 and EUC-KR tables by computing the ideographs and Hangul syllables they hold in Unicode order, instead of storing them. `iconv-lite/web` is 4.8 kB smaller after Brotli compression (89.9 kB to 85.2 kB), a GBK-only `iconv-lite/codecs` bundle is 3.4 kB smaller, and the published JavaScript is 14.8 kB smaller. Decoding and encoding output is unchanged, and the first use of these codecs takes about as long as before.
 
 - Add `iconv-lite/codecs`, which exports one codec per built-in encoding, such as `codecs.gbk.decode(bytes)` and `codecs.utf8.encode(text)`. Bundlers include only the codecs an application imports: about 6 kB for UTF-8, 8 kB for Windows-1252 and 26 kB for GBK, instead of about 90 kB for `iconv-lite/web`, minified and Brotli-compressed.
