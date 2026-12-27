@@ -38,6 +38,8 @@
 
 - Decode ISO-2022-JP and EUC-JP faster on both backends. Long Japanese text decodes about 3–4.5x faster in ISO-2022-JP and 1.3–1.6x in EUC-JP, or 1.7–2.2x in EUC-JP with half-width katakana or JIS X 0212 characters. Plain ASCII in ISO-2022-JP, common in email, decodes about 17x faster on Node.js and 5x on the Web backend at 5,000 characters.
 
+- Support `fatal` in UTF-7 and UTF-7-IMAP. The option was ignored, so ill-formed input such as `abc+` or a non-ASCII byte decoded to `�` without an error; it now throws a `TypeError`. Unpaired surrogates still pass through.
+
 ### 🐞 Bug fixes
 
 - Pass `"\uFFFD"` to `invalidCharHandler` for the control characters SO, SI and ESC in ISO-2022-JP, as the Encoding Standard reports these errors. A handler that writes HTML character references, as browsers do in forms and URLs, now gives `&#65533;` instead of `&#14;`. Output without a handler is unchanged. The Encoding Standard's encoder and decoder tests from Web Platform Tests now run in CI on both backends: over 1.1 million assertions for Big5, EUC-JP, ISO-2022-JP, Shift_JIS, EUC-KR, GBK, gb18030 and the single-byte encodings.

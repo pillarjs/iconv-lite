@@ -44,14 +44,14 @@ The handler covers unmappable characters in single-byte and multibyte encodings,
 
 ### `fatal`
 
-Throw a `TypeError` on invalid input instead of inserting `�`. Supported by UTF-8, UTF-16, UTF-32, ISO-2022-JP and the table-based single-byte and multibyte encodings.
+Throw a `TypeError` on invalid input instead of inserting `�`. Supported by UTF-8, UTF-16, UTF-32, UTF-7, ISO-2022-JP and the table-based single-byte and multibyte encodings.
 
 ```javascript
 iconv.decode(Uint8Array.of(0xAA), 'windows-1253'); // '\uFFFD'
 iconv.decode(Uint8Array.of(0xAA), 'windows-1253', { fatal: true }); // Throws TypeError.
 ```
 
-A fatal single-byte decoder rejects the failing write and can still process a later valid write. Multibyte decoders keep the unread bytes of a failed write for the next write or `end()`.
+A fatal single-byte decoder rejects the failing write and can still process a later valid write. Multibyte decoders keep the unread bytes of a failed write for the next write or `end()`. UTF-7 drops them and starts over.
 
 ### `defaultCharUnicode`
 
