@@ -31,7 +31,9 @@ Both functions also accept Node's `Transform` options, such as `highWaterMark`. 
 import iconv from 'iconv-lite/web'; // Or 'iconv-lite' in Node.js.
 
 const response = await fetch('/file-in-win1251.txt');
-const text = await new Response(response.body.pipeThrough(iconv.decodeWebStream('win1251'))).text();
+const text = await new Response(response.body
+  .pipeThrough(iconv.decodeWebStream('win1251'))
+  .pipeThrough(new TextEncoderStream())).text();
 ```
 
 `encodeWebStream()` turns strings into bytes (`Buffer` with the Node backend, `Uint8Array` with the Web backend); `decodeWebStream()` turns bytes into strings. Closing the writable side flushes buffered output, and errors, cancellation and backpressure follow the native stream pipeline. `iconv.supportsWebStreams` reports whether a global `TransformStream` exists; older environments can install a polyfill.
