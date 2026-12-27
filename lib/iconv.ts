@@ -33,8 +33,8 @@ export interface DecodeOptions {
 
 export interface EncodeOptions {
   /**
-   * Add a Byte Order Mark (BOM) to the output, when encoding,
-   * if the codec is BOM-aware. @default false
+   * Add a Byte Order Mark (BOM) to the output if the codec is BOM-aware.
+   * @default `true` for `utf-16` and `utf-32`, `false` otherwise.
    */
   addBOM?: boolean | null;
   /** Override the default endianness for `UTF-32` encoding. */
