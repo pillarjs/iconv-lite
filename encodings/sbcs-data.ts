@@ -4,7 +4,7 @@ import type { SBCSDefinition } from "./sbcs-codec.js"
 // https://encoding.spec.whatwg.org/#x-user-defined
 export const xuserdefined: SBCSDefinition = {
   type: "_sbcs",
-  chars: Array.from({ length: 128 }, (_, i) => String.fromCharCode(0xF780 + i)).join("")
+  get chars () { return Array.from({ length: 128 }, (_, i) => String.fromCharCode(0xF780 + i)).join("") }
 }
 
 export const maccenteuro: SBCSDefinition = {

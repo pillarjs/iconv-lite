@@ -49,6 +49,8 @@ The `_dbcs` codec in `encodings/dbcs-codec.ts` handles most double-byte encoding
 
 An encoding that doesn't reduce to a byte-to-character table, such as UTF-7 or ISO-2022-JP, needs its own codec. Start from `encodings/internal.ts`, `encodings/utf7.ts` or `encodings/iso2022jp.ts`; the interface it implements is in [Codec interface](./encoding-packages.md#codec-interface). Register it in `encodings/index.ts`, add its module to `codecModules` in `generation/gen-codecs.ts`, and test it on both backends.
 
+Keep a codec module free of code that runs on import, such as loops, `new TextDecoder()` or calls that build lookup tables: bundlers can't prove it has no side effects, so it would stay in every `iconv-lite/codecs` bundle. Build such values on first use instead, as `getB64Value()` in `encodings/vlq-runs.ts` does.
+
 ## Exporting it from `iconv-lite/codecs`
 
 Every built-in encoding is also a codec of `iconv-lite/codecs`. After any change to the registry, run `npm run generate`, or only `node generation/gen-codecs.ts`, which rewrites `lib/index-codecs.ts`; `test/codecs.test.ts` fails until you do. The generator finds each definition by identity, so it must be a named export of its data file. A codec is exported under its registry key; when the WHATWG name differs, as for `big5hkscs` exported as `big5`, add the name to `exportNames` in the generator and to `keys` in the test.

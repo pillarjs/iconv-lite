@@ -32,7 +32,6 @@ const UNASSIGNED = -1
 const GB18030_CODE = -2
 const SEQ_START = -10
 const NODE_START = -1000
-const UNASSIGNED_NODE: number[] = new Array(0x100)
 const DEF_CHAR = -1
 
 // Pointer ranges left unassigned by the WHATWG "index gb18030 ranges" table.
@@ -41,7 +40,7 @@ const GB18030_GAP_START = 39420
 const GB18030_SUPPLEMENTARY_START = 189000
 const GB18030_MAX_POINTER = 1237575
 
-for (let i = 0; i < 0x100; i++) { UNASSIGNED_NODE[i] = UNASSIGNED }
+function unassignedNode (): number[] { return new Array(0x100).fill(UNASSIGNED) }
 
 // Writes a 1-4 byte code for the rarer paths; the encoder's main loop inlines this.
 function writeCode (buf: Uint8Array, j: number, code: number, defaultCharByte: number) {
@@ -93,7 +92,7 @@ class DBCSCodec {
     //         <= NODE_START -> index of the next node in our trie to process next byte.
     //         <= SEQ_START  -> index of the start of a character code sequence, in decodeTableSeq.
     this.decodeTables = []
-    this.decodeTables[0] = UNASSIGNED_NODE.slice(0) // Create root node.
+    this.decodeTables[0] = unassignedNode() // Create root node.
 
     // Sometimes a MBCS char corresponds to a sequence of unicode chars. We store them as arrays of integers here.
     this.decodeTableSeq = []
@@ -127,10 +126,10 @@ class DBCSCodec {
     if (this.gb18030Decode) {
       // Add GB18030 common decode nodes.
       const commonThirdByteNodeIdx = this.decodeTables.length
-      this.decodeTables.push(UNASSIGNED_NODE.slice(0))
+      this.decodeTables.push(unassignedNode())
 
       const commonFourthByteNodeIdx = this.decodeTables.length
-      this.decodeTables.push(UNASSIGNED_NODE.slice(0))
+      this.decodeTables.push(unassignedNode())
 
       // Fill out the tree
       const firstByteNode = this.decodeTables[0]
@@ -246,7 +245,7 @@ class DBCSCodec {
 
       if (val === UNASSIGNED) { // Create new node.
         node[bytes[i]] = NODE_START - this.decodeTables.length
-        this.decodeTables.push(node = UNASSIGNED_NODE.slice(0))
+        this.decodeTables.push(node = unassignedNode())
       } else if (val <= NODE_START) { // Existing node.
         node = this.decodeTables[NODE_START - val]
       } else { throw new Error("Overwrite byte in " + this.encodingName + ", addr: " + addr.toString(16)) }
@@ -324,7 +323,7 @@ class DBCSCodec {
   _getEncodeBucket (uCode: number) {
     const high = uCode >> 8 // This could be > 0xFF because of astral characters.
     if (this.encodeTable[high] === undefined) {
-      this.encodeTable[high] = UNASSIGNED_NODE.slice(0)
+      this.encodeTable[high] = unassignedNode()
     } // Create bucket on demand.
     return this.encodeTable[high]
   }

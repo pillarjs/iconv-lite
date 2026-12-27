@@ -35,9 +35,14 @@ const gb18030EncoderTable = {
 
 // The GBK encoder is the gb18030 encoder with the GBK flag set, so it applies
 // the same side table. U+E5E5 is already unencodable in GBK.
-const gbkEncoderTable: Record<string, number> = {}
-for (const [code, bytes] of Object.entries(gb18030EncoderTable)) {
-  if (bytes !== null) gbkEncoderTable[String.fromCharCode(Number(code))] = bytes
+// Built on first use and cached, so registering the definition again keeps the same object.
+let gbkEncoderTable: Record<string, number> | undefined
+function getGbkEncoderTable () {
+  const table: Record<string, number> = {}
+  for (const [code, bytes] of Object.entries(gb18030EncoderTable)) {
+    if (bytes !== null) table[String.fromCharCode(Number(code))] = bytes
+  }
+  return table
 }
 
 // Description of supported double byte encodings and aliases.
@@ -64,7 +69,7 @@ export const gbk = {
   // U+E7C7 only has the GB18030 four-byte code 8135F437, which GBK does not
   // encode (https://encoding.spec.whatwg.org/#gb18030-encoder). It still decodes.
   encodeSkipVals: [0x8135F437],
-  encodeAdd: gbkEncoderTable
+  get encodeAdd () { return (gbkEncoderTable ||= getGbkEncoderTable()) }
 }
 
 export const gb18030 = {
