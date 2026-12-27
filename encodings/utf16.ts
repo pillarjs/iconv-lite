@@ -1,4 +1,4 @@
-import type { Backend, WebIconv, EncodeOptions, DecodeOptions } from "../lib/iconv.js"
+import type { Backend, WebIconv, EncodeOptions, DecodeOptions, EncoderStream, DecoderStream } from "../lib/iconv.js"
 import { TextEncoderWithHandler, isUnicodeScalar } from "../lib/encoding-handler.js"
 
 // == UTF16-LE / UTF16-BE codecs ===============================================
@@ -8,11 +8,11 @@ import { TextEncoderWithHandler, isUnicodeScalar } from "../lib/encoding-handler
 // == UTF16-LE codec. ==========================================================
 
 class Utf16LECodec {
-  createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>) {
+  createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>): EncoderStream<Bytes> {
     return createEncoder(true, options, iconv)
   }
 
-  createDecoder (options: DecodeOptions | undefined, iconv: WebIconv) {
+  createDecoder (options: DecodeOptions | undefined, iconv: WebIconv): DecoderStream {
     return new Utf16EndianDecoder("utf-16le", options, iconv.backend)
   }
 
@@ -22,11 +22,11 @@ class Utf16LECodec {
 // == UTF16-BE codec. ==========================================================
 
 class Utf16BECodec {
-  createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>) {
+  createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>): EncoderStream<Bytes> {
     return createEncoder(false, options, iconv)
   }
 
-  createDecoder (options: DecodeOptions | undefined, iconv: WebIconv) {
+  createDecoder (options: DecodeOptions | undefined, iconv: WebIconv): DecoderStream {
     return new Utf16EndianDecoder("utf-16be", options, iconv.backend)
   }
 
@@ -194,12 +194,12 @@ function decodeComplete (buf: Uint8Array, bigEndian: boolean, fatal: boolean) {
 // `defaultEncoding` can pick UTF-16BE. The encoder is an iconv-lite extension: it adds a BOM unless `addBOM` is false.
 
 class Utf16Codec {
-  createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>) {
+  createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>): EncoderStream<Bytes> {
     const { addBOM = true } = options || {}
     return iconv.getEncoder("utf-16le", { ...options, addBOM })
   }
 
-  createDecoder (options: DecodeOptions | undefined, iconv: WebIconv) {
+  createDecoder (options: DecodeOptions | undefined, iconv: WebIconv): DecoderStream {
     return iconv.getDecoder(options?.defaultEncoding || "utf-16le", options)
   }
 }

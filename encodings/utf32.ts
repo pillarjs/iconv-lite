@@ -1,4 +1,4 @@
-import type { Backend, WebIconv, EncodeOptions, DecodeOptions, DecoderStream } from "../lib/iconv.js"
+import type { Backend, WebIconv, EncodeOptions, DecodeOptions, DecoderStream, EncoderStream } from "../lib/iconv.js"
 import { TextEncoderWithHandler, isUnicodeScalar } from "../lib/encoding-handler.js"
 import { getDefaultCharUnicode, replaceDecodeErrors } from "../lib/decoding.js"
 import { BOM_BYTES } from "../lib/bom-handling.js"
@@ -26,14 +26,14 @@ let sharedUnits: Uint16Array | undefined
 const DATA_VIEW_MIN_BYTES = 256
 
 class Utf32LECodec {
-  createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>) { return createEncoder(options, iconv, true) }
-  createDecoder (options: DecodeOptions | undefined, iconv: WebIconv) { return new Utf32Decoder(true, options, iconv.backend) }
+  createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>): EncoderStream<Bytes> { return createEncoder(options, iconv, true) }
+  createDecoder (options: DecodeOptions | undefined, iconv: WebIconv): DecoderStream { return new Utf32Decoder(true, options, iconv.backend) }
   get bomAware () { return true }
 }
 
 class Utf32BECodec {
-  createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>) { return createEncoder(options, iconv, false) }
-  createDecoder (options: DecodeOptions | undefined, iconv: WebIconv) { return new Utf32Decoder(false, options, iconv.backend) }
+  createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>): EncoderStream<Bytes> { return createEncoder(options, iconv, false) }
+  createDecoder (options: DecodeOptions | undefined, iconv: WebIconv): DecoderStream { return new Utf32Decoder(false, options, iconv.backend) }
   get bomAware () { return true }
 }
 
@@ -251,12 +251,12 @@ function pushCodepoint (units: Uint16Array, pos: number, codepoint: number, fata
 
 // Encodes as UTF-32LE with a BOM by default. Decodes by BOM, or by a heuristic without one.
 class Utf32Codec {
-  createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>) {
+  createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>): EncoderStream<Bytes> {
     const { addBOM = true, defaultEncoding } = options || {}
     return iconv.getEncoder(defaultEncoding || "utf-32le", { ...options, addBOM, defaultEncoding })
   }
 
-  createDecoder (options: DecodeOptions | undefined, iconv: WebIconv) {
+  createDecoder (options: DecodeOptions | undefined, iconv: WebIconv): DecoderStream {
     return new Utf32AutoDecoder(options, iconv)
   }
 }

@@ -1,4 +1,4 @@
-import type { Backend, WebIconv, EncodeOptions, DecodeOptions } from "../lib/iconv.js"
+import type { Backend, WebIconv, EncodeOptions, DecodeOptions, EncoderStream, DecoderStream } from "../lib/iconv.js"
 import { EncodingHandler, EncodingBuffer, getDefaultCharByte } from "../lib/encoding-handler.js"
 import { getDefaultCharUnicode, asciiPrefixLength, getUnits, NATIVE_ASCII_MIN_BYTES } from "../lib/decoding.js"
 import { encodeAscii, NATIVE_UNITS_LENGTH } from "../lib/encoding.js"
@@ -66,11 +66,11 @@ class SBCSCodec {
   get encoder () { return SBCSEncoder }
   get decoder () { return SBCSDecoder }
 
-  createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>) {
+  createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>): EncoderStream<Bytes> {
     return new SBCSEncoder(options, this, iconv.backend)
   }
 
-  createDecoder (options: DecodeOptions | undefined, iconv: WebIconv) {
+  createDecoder (options: DecodeOptions | undefined, iconv: WebIconv): DecoderStream {
     return new SBCSDecoder(options, this, iconv.backend)
   }
 }

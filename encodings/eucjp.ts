@@ -1,4 +1,4 @@
-import type { Backend, WebIconv, EncodeOptions, DecodeOptions } from "../lib/iconv.js"
+import type { Backend, WebIconv, EncodeOptions, DecodeOptions, EncoderStream, DecoderStream } from "../lib/iconv.js"
 import { getDefaultCharByte, TextEncoderWithHandler } from "../lib/encoding-handler.js"
 import { getDefaultCharUnicode, replaceDecodeErrors, asciiPrefixLength, getUnits, NATIVE_ASCII_MIN_BYTES } from "../lib/decoding.js"
 import { encodeAscii, writeCodes } from "../lib/encoding.js"
@@ -41,7 +41,7 @@ function encodeUnit (table: EncodeTable, code: number) {
 }
 
 class EucJpCodec {
-  createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>) {
+  createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>): EncoderStream<Bytes> {
     const table = getEncodeTable()
     const encoder = new EucJpEncoder(table, iconv.backend, getDefaultCharByte(options))
     return typeof options?.invalidCharHandler === "function"
@@ -53,7 +53,7 @@ class EucJpCodec {
       : encoder
   }
 
-  createDecoder (options: DecodeOptions | undefined, iconv: WebIconv) {
+  createDecoder (options: DecodeOptions | undefined, iconv: WebIconv): DecoderStream {
     return new EucJpDecoder(iconv.backend, options)
   }
 }
