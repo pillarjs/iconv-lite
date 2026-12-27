@@ -55,26 +55,12 @@ for (const [key, definition] of Object.entries(registry)) {
     definitions = `{ ${type}, ${key}: ${dataImports[source.module]}.${source.name} }`
   }
   const name = exportNames[key] ?? key
-  // Inline definitions get a constant, so every method registers the same object.
-  const inline = definitions.startsWith("{")
-  const ref = inline ? name + "_" : definitions
-  const label = JSON.stringify(key)
-  codecs.push(
-    (inline ? `const ${ref} = ${definitions}\n` : "") +
-    `export const ${name}: NamedCodec = {\n` +
-    `  encode: (s, o) => use(${ref}).encode(s, ${label}, o),\n` +
-    `  decode: (b, o) => use(${ref}).decode(b, ${label}, o),\n` +
-    `  getEncoder: o => use(${ref}).getEncoder(${label}, o),\n` +
-    `  getDecoder: o => use(${ref}).getDecoder(${label}, o),\n` +
-    `  encodeWebStream: o => use(${ref}).encodeWebStream(${label}, o),\n` +
-    `  decodeWebStream: o => use(${ref}).decodeWebStream(${label}, o)\n` +
-    "} satisfies CodecMethods\n"
-  )
+  codecs.push(`export const ${name}: NamedCodec = codec(${definitions}, ${JSON.stringify(key)})`)
 }
 
 const imports = [
-  "import type { NamedCodec, CodecMethods } from \"./codecs.js\"",
-  "import { use } from \"./codecs.js\"",
+  "import type { NamedCodec } from \"./codecs.js\"",
+  "import { codec } from \"./codecs.js\"",
   ...(used.has("internal") ? ["import internal from \"../encodings/internal.js\""] : []),
   ...codecModules.filter(module => used.has(module)).map(module => `import * as ${module}Module from "../encodings/${module}.js"`),
   ...(used.has("_dbcs") ? ["import { _dbcs } from \"../encodings/dbcs-codec.js\""] : []),
@@ -84,10 +70,10 @@ const imports = [
 
 fs.writeFileSync(path.join(root, destFileName),
   "// Generated codec exports. Don't edit manually. Regenerate using generation/gen-codecs.ts script.\n" +
-  "// Each codec is an object literal, so bundlers drop the codecs and tables that an application doesn't import.\n" +
+  "// Bundlers that analyze codec() as side-effect free drop the codecs and tables that an application doesn't import.\n" +
   imports.join("\n") + "\n" +
   "export type { NamedCodec }\n" +
   "export type { EncodeOptions, DecodeOptions, EncoderStream, DecoderStream } from \"./iconv.js\"\n\n" +
-  codecs.join("\n"))
+  codecs.join("\n") + "\n")
 fs.rmSync(outDir, { recursive: true })
 console.log(`Generated ${codecs.length} codecs in ${destFileName}`)
