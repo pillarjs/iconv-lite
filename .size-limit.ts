@@ -56,6 +56,6 @@ export default [
     path: "dist/**/*",
     rolldown: false,
     brotli: false,
-    limit: "434.8 kB"
+    limit: "435.6 kB"
   }
 ] satisfies SizeLimitConfig

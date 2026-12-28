@@ -42,6 +42,9 @@ iconv.decode(Uint8Array.of(0xAA), 'windows-1253', { fatal: true }); // Throws Ty
 
 // Check if an encoding is supported.
 iconv.encodingExists('us-ascii');
+
+// List the supported encodings, without aliases.
+iconv.getEncodings(); // ['armscii8', 'big5hkscs', …]
 ```
 
 Always pass the original bytes to `decode()`, never a string ([why](./docs/working-with-encodings.md#use-bytes-when-decoding)).

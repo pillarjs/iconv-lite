@@ -18,6 +18,8 @@
 
 - Add `iconv-lite/codecs`, which exports one codec per built-in encoding, such as `codecs.gbk.decode(bytes)` and `codecs.utf8.encode(text)`. With Rollup, rolldown and Vite production builds, an application bundles only the codecs it imports: about 3.4 kB for UTF-8, 4.9 kB for Windows-1252 and 21 kB for GBK, instead of 85 kB for `iconv-lite/web`, minified and Brotli-compressed. These bundles leave out `iconv-lite`'s encoding registry and label cache. esbuild can't drop unused codecs, so it bundles all of them, about 300 kB minified.
 
+- Add `getEncodings()`, which lists the supported encodings, for example to offer them in a menu. Each one appears once, by its name in iconv-lite, such as `windows1252`, without aliases. Encodings added with `addEncoding()` are included. Fixes [#289](https://github.com/pillarjs/iconv-lite/issues/289).
+
 - Shrink the published package from 465 kB to 444 kB unpacked, even with `iconv-lite/codecs` added, and `iconv-lite/web` from 88.5 kB to 85.2 kB after Brotli compression. The GBK, GB18030 and EUC-KR tables now compute the ideographs and Hangul syllables they hold in Unicode order instead of storing them. Type declarations no longer describe internal encoder and decoder classes: the `createEncoder()` and `createDecoder()` methods of built-in codecs return the public `EncoderStream` and `DecoderStream` types. Conversion output is unchanged.
 
 - Declare `"sideEffects": false`, so bundlers drop the modules an application doesn't use. `iconv-lite/encodings/internal.js` now has named exports only, like the other codec modules.

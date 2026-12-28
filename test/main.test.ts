@@ -24,6 +24,32 @@ describe("Encoding Existence - Prototype Properties", function () {
     expect(iconv.encodingExists("utf8")).toBe(true)
   })
 
+  it("lists each encoding once, without aliases or internal codecs", function () {
+    const instance = new Iconv(iconv.backend, getEncodings)
+    const names = instance.getEncodings()
+    expect(names).toMatchSnapshot()
+    // Also valid base64 and hex.
+    for (const name of names) expect(instance.decode(instance.encode("abcd", name), name), name).toBe("abcd")
+
+    // Every other label is internal or an alias of a listed encoding.
+    for (const label of Object.keys(instance.encodings!)) {
+      let name = label
+      for (let next; typeof (next = instance.encodings![name]) === "string";) name = next
+      if (!name.startsWith("_")) expect(names, label).toContain(name)
+    }
+  })
+
+  it("lists encodings added to the instance, in a new array each time", function () {
+    const instance = new Iconv(iconv.backend, getEncodings)
+    instance.addEncoding({ "X-Custom": { type: "_sbcs", chars: "é".repeat(128) }, "x-alias": "x-custom" })
+    const names = instance.getEncodings()
+    expect(names).toContain("xcustom")
+    expect(names).not.toContain("xalias")
+    names.length = 0
+    expect(instance.getEncodings()).toContain("xcustom")
+    expect(iconv.getEncodings()).not.toContain("xcustom")
+  })
+
   it("should detect all available encodings", function () {
     expect(Object.keys(iconv.encodings!).length).toBe(471)
   })
