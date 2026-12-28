@@ -44,6 +44,7 @@ export interface EncodeOptions {
   defaultCharByte?: number;
   /**
    * Also encode the characters that Big5, EUC-JP, GBK and Shift_JIS decode but, by the Encoding Standard, never encode.
+   * ISO-2022-JP keeps halfwidth katakana instead of writing it as fullwidth.
    * Use it to write back text decoded from these encodings. @default false
    */
   encodeLegacyChars?: boolean;

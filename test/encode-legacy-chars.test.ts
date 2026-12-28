@@ -74,17 +74,38 @@ describe("encodeLegacyChars", function () {
   }
 
   // https://encoding.spec.whatwg.org/#gbk-decoder is the GB18030 decoder.
-  it("encodes to GB18030 four-byte codes in GBK", function () {
+  it("encodes to GB18030 four-byte codes in GBK", { timeout: 20000 }, function () {
     for (let start = 0x80; start < 0x110000; start += 0x1000) {
       let text = ""
       for (let code = start; code < Math.min(start + 0x1000, 0x110000); code++) {
         if (code < 0xD800 || code > 0xDFFF) text += String.fromCodePoint(code)
       }
       const encoded = iconv.encode(text, "gbk", legacy)
+      const gb18030 = iconv.encode(text, "gb18030")
       // Decodes to the same text as GB18030, which differs only in the euro sign.
-      expect(iconv.decode(encoded, "gbk") === iconv.decode(iconv.encode(text, "gb18030"), "gbk")).toBe(true)
-      if (!text.includes("€")) expect(hex(encoded) === hex(iconv.encode(text, "gb18030"))).toBe(true)
+      expect(iconv.decode(encoded, "gbk") === iconv.decode(gb18030, "gbk")).toBe(true)
+      // Comparing millions of bytes as hex is slow.
+      if (!text.includes("€")) expect(iconv.decode(encoded, "binary") === iconv.decode(gb18030, "binary")).toBe(true)
     }
+  })
+
+  // The standard encodes halfwidth katakana as fullwidth: https://encoding.spec.whatwg.org/#iso-2022-jp-encoder
+  it("keeps halfwidth katakana in ISO-2022-JP", function () {
+    let katakana = ""
+    for (let code = 0xFF61; code <= 0xFF9F; code++) katakana += String.fromCharCode(code)
+    const encoded = iconv.encode(katakana, "iso-2022-jp", legacy)
+    expect(hex(encoded).startsWith("1b28492122")).toBe(true)
+    expect(iconv.decode(encoded, "iso-2022-jp")).toBe(katakana)
+
+    // Katakana, ASCII, JIS X 0208 and Roman, with an escape sequence at every change.
+    const text = "ｱa日ｲ¥ｳ\\nﾟ"
+    const expected = "1b2849311b2842611b2442467c1b2849321b284a5c1b2849331b28425c6e1b28495f1b2842"
+    expect(hex(iconv.encode(text, "iso-2022-jp", legacy))).toBe(expected)
+    expect(iconv.decode(bytes(expected), "iso-2022-jp")).toBe(text)
+    expect(encodeChunks(text.split(""), "iso-2022-jp", legacy)).toBe(expected)
+    const options = { ...legacy, invalidCharHandler () { throw new Error("Representable character rejected") } }
+    expect(hex(iconv.encode(text, "iso-2022-jp", options)!)).toBe(expected)
+    expect(iconv.decode(iconv.encode(text, "iso-2022-jp"), "iso-2022-jp")).toBe("アa日イ¥ウ\\n゜")
   })
 
   it("does not change encodings that encode everything they decode", function () {

@@ -82,7 +82,7 @@ Follows the [Encoding Standard](https://encoding.spec.whatwg.org/#euc-jp). Decod
 The stateful 7-bit Japanese encoding common in email, following the [Encoding Standard](https://encoding.spec.whatwg.org/#iso-2022-jp).
 
 - Decoding supports ASCII, JIS X 0201 Roman and Katakana, and JIS X 0208 (`ESC $ @` and `ESC $ B`). Escape sequences may be split across chunks. Two escape sequences in a row decode to `�`, a WHATWG rule that prevents hiding content.
-- Encoding uses ASCII, JIS X 0201 Roman (for `¥` and `‾`) and JIS X 0208, and always ends in ASCII. Halfwidth katakana encode as fullwidth.
+- Encoding uses ASCII, JIS X 0201 Roman (for `¥` and `‾`) and JIS X 0208, and always ends in ASCII. Halfwidth katakana encode as fullwidth, unless you pass [`encodeLegacyChars`](./options.md#encodelegacychars).
 - Mappings match EUC-JP and browsers. They differ from GNU iconv and Python for 6 characters: for example, `0x2141` decodes to U+FF5E (`～`), not U+301C (`〜`).
 
 ### Binary
