@@ -3,7 +3,7 @@ import type { Codec, CodecOptions, ConstructorCodec, EncodingDefinitions } from 
 import { canonicalizeEncoding } from "./utils.js"
 import { PrependBOM, StripBOM } from "./bom-handling.js"
 import { FatalDecoder } from "./fatal-decoder.js"
-import { createEncodeWebStream, createDecodeWebStream } from "./web-streams.js"
+import { createEncodeWebStream, createDecodeWebStream, toBytes } from "./web-streams.js"
 
 // The conversion API on top of `backend` and `getCodec()`. Iconv adds the registry and label handling;
 // iconv-lite/codecs extends this class directly, so its bundles leave Iconv out.
@@ -90,16 +90,17 @@ export default abstract class Converter<Bytes extends Uint8Array = Uint8Array, A
     return (trail && trail.length > 0) ? this.backend.concatByteResults([res, trail]) : res
   }
 
-  /** Decodes bytes into a `string`. */
-  decode (buf: Uint8Array, ...args: [...Args, options?: DecodeOptions]): string
-  decode (this: Converter<Bytes>, buf: Uint8Array, encoding?: Encoding | DecodeOptions, options?: DecodeOptions): string {
+  /** Decodes bytes into a `string`. Accepts any `ArrayBuffer`, `SharedArrayBuffer` or view of one, such as `Buffer`. */
+  decode (buf: ArrayBufferLike | ArrayBufferView, ...args: [...Args, options?: DecodeOptions]): string
+  decode (this: Converter<Bytes>, buf: ArrayBufferLike | ArrayBufferView, encoding?: Encoding | DecodeOptions, options?: DecodeOptions): string {
     if (typeof buf === "string") {
       throw new TypeError("iconv-lite can't decode() strings. Please pass Buffer or Uint8Array instead.")
     }
+    const bytes = buf instanceof Uint8Array ? buf : toBytes(buf)
     const decoder = this.#createDecoder(this.getCodec(encoding as Encoding), options)
     // Codecs with a complete-input path can avoid streaming buffers and copies.
-    if (decoder.decode) return decoder.decode(buf)
-    const res = decoder.write(buf)
+    if (decoder.decode) return decoder.decode(bytes)
+    const res = decoder.write(bytes)
     const trail = decoder.end()
 
     return trail ? (res + trail) : res

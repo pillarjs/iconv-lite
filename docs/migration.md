@@ -120,6 +120,7 @@ iconv.encode(base64url, "base64", { invalidCharHandler })
 
 ### Decoding invalid or unusual input
 
+- **Input types**: `decode()` accepts any `ArrayBuffer` or view, and throws a `TypeError` for anything else. Plain arrays worked in some encodings; wrap them: `Uint8Array.from(array)`.
 - **Windows code pages** (874 and 1250–1258): unassigned bytes from `80` to `9F` decode to control characters instead of `�`. For example, `81` in Windows-1252 decodes to U+0081.
 - **Double-byte encodings**, such as Shift_JIS and GBK: an invalid pair counts as one error, so the text after it is no longer misread. `81 E9 41 42` in Shift_JIS decodes to `�AB`, not `�顴B`.
 - **UTF-16, UTF-32 and UTF-7**: invalid input decodes to `�`. Before, it could pass through or disappear.

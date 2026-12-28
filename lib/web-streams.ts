@@ -37,16 +37,16 @@ class CodecTransformer<Input, Output extends string | Uint8Array> {
 /* v8 ignore next -- browsers without cross-origin isolation have no SharedArrayBuffer */
 const SharedBuffer: abstract new (length: number) => ArrayBufferLike = typeof SharedArrayBuffer === "function" ? SharedArrayBuffer : ArrayBuffer
 
-// Any BufferSource, as TextDecoderStream: https://encoding.spec.whatwg.org/#interface-textdecoderstream
+// Any AllowSharedBufferSource, as TextDecoder: https://encoding.spec.whatwg.org/#dom-textdecoder-decode
 // A detached buffer reads as empty.
-function toBytes (chunk: unknown) {
+export function toBytes (chunk: unknown) {
   if (ArrayBuffer.isView(chunk)) {
     return chunk.byteLength ? new Uint8Array(chunk.buffer, chunk.byteOffset, chunk.byteLength) : new Uint8Array(0)
   }
   if (chunk instanceof ArrayBuffer || chunk instanceof SharedBuffer) {
     return chunk.byteLength ? new Uint8Array(chunk) : new Uint8Array(0)
   }
-  throw new TypeError("Iconv decoding stream needs a BufferSource (ArrayBuffer or ArrayBuffer view) as its input.")
+  throw new TypeError("iconv-lite can only decode a BufferSource (ArrayBuffer or ArrayBuffer view).")
 }
 
 export function createEncodeWebStream<Bytes extends Uint8Array> (encoder: EncoderStream<Bytes>) {

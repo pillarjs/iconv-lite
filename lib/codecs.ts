@@ -10,7 +10,7 @@ export interface NamedCodec extends Pick<Converter<Uint8Array, []>, keyof CodecM
 // invalidCharHandler can cancel encoding, so NamedCodec's overloads narrow the non-null results back.
 interface CodecMethods<Args extends [] | [label: string] = []> {
   encode(str: string, ...args: [...Args, options?: EncodeOptions]): Uint8Array;
-  decode(bytes: Uint8Array, ...args: [...Args, options?: DecodeOptions]): string;
+  decode(bytes: ArrayBufferLike | ArrayBufferView, ...args: [...Args, options?: DecodeOptions]): string;
   getEncoder(...args: [...Args, options?: EncodeOptions]): EncoderStream<Uint8Array, false>;
   getDecoder(...args: [...Args, options?: DecodeOptions]): DecoderStream;
   encodeWebStream(...args: [...Args, options?: EncodeOptions]): ReturnType<NamedCodec["encodeWebStream"]>;

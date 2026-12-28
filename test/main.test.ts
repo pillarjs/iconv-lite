@@ -333,6 +333,36 @@ describe("Misuse of the public API", function () {
       .toThrow(new TypeError("iconv-lite can't decode() strings. Please pass Buffer or Uint8Array instead."))
   })
 
+  // https://encoding.spec.whatwg.org/#dom-textdecoder-decode accepts any AllowSharedBufferSource.
+  it("decodes any BufferSource like its bytes", function () {
+    for (const length of [0, 4, 600]) {
+      const bytes = Uint8Array.from({ length }, (_, i) => [0x61, 0xD6, 0xD0, 0x62][i % 4])
+      const padded = new Uint8Array(length + 8)
+      padded.set(bytes, 4)
+      const inputs: (ArrayBufferLike | ArrayBufferView)[] = [
+        bytes.buffer, new DataView(padded.buffer, 4, length), new Uint16Array(bytes.buffer), new Int8Array(bytes.buffer)
+      ]
+      // Browsers without cross-origin isolation have no SharedArrayBuffer.
+      if (typeof SharedArrayBuffer === "function") {
+        const shared = new Uint8Array(new SharedArrayBuffer(length))
+        shared.set(bytes)
+        inputs.push(shared.buffer)
+      }
+      for (const encoding of ["utf8", "utf16", "utf32", "utf7", "latin1", "gbk", "eucjp", "iso2022jp", "binary", "hex", "base64"]) {
+        const expected = iconv.decode(bytes, encoding)
+        for (const input of inputs) expect(iconv.decode(input, encoding), `${encoding}, ${input.constructor.name}`).toBe(expected)
+      }
+    }
+  })
+
+  it("rejects input that is not a BufferSource", function () {
+    for (const input of [undefined, null, 1, {}, [0x61]]) {
+      for (const encoding of ["utf8", "latin1", "gbk", "hex"]) {
+        expect(() => iconv.decode(input as never, encoding)).toThrow(new TypeError("iconv-lite can only decode a BufferSource (ArrayBuffer or ArrayBuffer view)."))
+      }
+    }
+  })
+
   it("rejects a null definition assigned directly to iconv.encodings", function () {
     const instance = new Iconv(iconv.backend)
     instance.encodings = { ...getEncodings(), legacy: null } as unknown as typeof instance.encodings
