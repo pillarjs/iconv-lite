@@ -12,6 +12,10 @@
 
     When decoding a stream in a multibyte encoding (such as GB18030, Big5 or Shift_JIS), the last character of a chunk could be dropped if the previous chunk ended inside a surrogate pair or an invalid sequence. Whole-buffer `decode` was unaffected.
 
+* Fix lost characters when a UTF-7 sequence is split across chunks - by [@ConnorDev1337](https://github.com/ConnorDev1337)
+
+    When decoding a stream in `utf-7` or `utf-7-imap`, characters were lost if a chunk ended just before the `-` that closes a Base64 sequence. Sometimes a stray `+` or `&` appeared instead. Whole-buffer `decode` was unaffected.
+
 ## 0.7.3
 
 ### 🚀 Improvements
