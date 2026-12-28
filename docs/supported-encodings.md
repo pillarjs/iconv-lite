@@ -38,7 +38,7 @@ These legacy labels use the Windows mappings of the [Encoding Standard](https://
 | `tis-620`, `iso-8859-11` | Windows-874 |
 | `gb2312`, `gb_2312-80`, `csgb2312`, `chinese` | GBK |
 
-So `iconv.decode(Uint8Array.of(0x80), 'ascii')` returns `€`, unlike Node.js `Buffer`'s `ascii` and `latin1`. Use `binary` for byte-preserving Latin-1, and `strict-ascii` for 7-bit ASCII: it decodes bytes above `0x7F` to `�`, or throws with `{ fatal: true }`.
+So `iconv.decode(Uint8Array.of(0x80), 'ascii')` returns `€`, unlike Node.js `Buffer`'s `ascii` and `latin1`. Use [`binary`](#binary) for byte-preserving Latin-1, and `strict-ascii` for 7-bit ASCII: it decodes bytes above `0x7F` to `�`, or throws with `{ fatal: true }`.
 
 Labels reject non-ASCII characters; surrounding ASCII whitespace and letter case are accepted. Numeric code pages and lenient separator matching are iconv-lite extensions, not `TextDecoder` labels.
 
@@ -84,6 +84,17 @@ The stateful 7-bit Japanese encoding common in email, following the [Encoding St
 - Decoding supports ASCII, JIS X 0201 Roman and Katakana, and JIS X 0208 (`ESC $ @` and `ESC $ B`). Escape sequences may be split across chunks. Two escape sequences in a row decode to `�`, a WHATWG rule that prevents hiding content.
 - Encoding uses ASCII, JIS X 0201 Roman (for `¥` and `‾`) and JIS X 0208, and always ends in ASCII. Halfwidth katakana encode as fullwidth.
 - Mappings match EUC-JP and browsers. They differ from GNU iconv and Python for 6 characters: for example, `0x2141` decodes to U+FF5E (`～`), not U+301C (`〜`).
+
+### Binary
+
+`binary` maps each byte to the character with the same number, so any bytes survive a round trip through a string. WHATWG calls this [isomorphic decoding](https://infra.spec.whatwg.org/#isomorphic-decode) and [encoding](https://infra.spec.whatwg.org/#isomorphic-encode). Use it for strings that hold bytes, such as those of `atob()` and `btoa()`, not for text.
+
+```javascript
+iconv.decode(Uint8Array.of(0x80), 'binary'); // '\x80'
+iconv.decode(Uint8Array.of(0x80), 'latin1'); // '€'
+```
+
+Characters above U+00FF don't fit in a byte, so `encode()` throws a `TypeError`, unless [`invalidCharHandler`](./options.md#invalidcharhandlerchar-index) replaces them. Node.js `Buffer` keeps only their low byte instead: `€` (U+20AC) becomes `AC`.
 
 ### Hex and Base64
 

@@ -9,7 +9,6 @@ import { BOM_BYTES } from "../lib/bom-handling.js"
 
 // ------------------------------------------------------------------------------
 
-type NativeEncoding = "utf8" | "binary"
 interface InternalOptions { encodingName: string, bomAware?: boolean }
 
 // One codec class per encoding family, so iconv-lite/codecs bundles only the classes a codec uses.
@@ -57,7 +56,7 @@ class BytesCodec {
 
   createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>): EncoderStream<Bytes> {
     const encoder = this.enc === "binary"
-      ? new InternalEncoder(iconv.backend, this.enc)
+      ? new InternalEncoderBinary(iconv.backend)
       : new InternalEncoderBaseN(iconv.backend, this.enc)
     if (typeof options?.invalidCharHandler !== "function") return encoder
     const invalid = this.enc === "binary" ? NON_BINARY : this.enc === "hex" ? NON_HEX_CHARACTERS : NON_BASE64_CHARACTERS
@@ -150,19 +149,27 @@ class InternalDecoderBase64 extends InternalDecoderBytes {
 }
 
 // ------------------------------------------------------------------------------
-// Encoder is mostly trivial
+// Binary accepts only characters up to U+00FF: https://infra.spec.whatwg.org/#isomorphic-encode
 
-class InternalEncoder<Bytes extends Uint8Array> {
+// Finds the same characters as NON_BINARY, about 5x faster without the "u" flag.
+const ABOVE_BYTE = /[\u0100-\uFFFF]/
+
+function invalidCharacter (char: string, encoding: string, index: number) {
+  return new TypeError("Invalid character " + JSON.stringify(char) + " in " + encoding + " at index " + index)
+}
+
+class InternalEncoderBinary<Bytes extends Uint8Array> {
   declare backend: Backend<Bytes>
-  declare enc: NativeEncoding
 
-  constructor (backend: Backend<Bytes>, encoding: NativeEncoding) {
+  constructor (backend: Backend<Bytes>) {
     this.backend = backend
-    this.enc = encoding
   }
 
   write (str: string) {
-    return this.backend.encodeString(str, this.enc)
+    // Backends keep the low byte of other characters.
+    const index = str.search(ABOVE_BYTE)
+    if (index >= 0) throw invalidCharacter(String.fromCodePoint(str.codePointAt(index)!), "binary", index)
+    return this.backend.encodeString(str, "binary")
   }
 
   end (): undefined {}
@@ -249,7 +256,7 @@ class InternalEncoderBaseN<Bytes extends Uint8Array> {
     for (const char of text) {
       // Padding can only be last: after it, any character above the space is invalid too.
       if (char.search(invalid) >= 0 || (char === "=" ? ++padding > 2 : padding > 0 && char > " ")) {
-        throw new TypeError("Invalid character " + JSON.stringify(char) + " in " + this.enc + " at index " + index)
+        throw invalidCharacter(char, this.enc, index)
       }
       index += char.length
     }

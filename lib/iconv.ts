@@ -55,7 +55,8 @@ export interface EncodeOptions {
    * Used by single-byte and multibyte encoders, UTF-8, UTF-16, UTF-32, and binary.
    * These encoders buffer a trailing high surrogate until the next nonempty write or `end()`.
    * CESU-8 and UTF-7 preserve all UTF-16 code units and never invoke it.
-   * In hex and Base64 it receives characters outside the alphabet, except whitespace in Base64; without a replacement, they throw a TypeError.
+   * In hex and Base64 it receives characters outside the alphabet, except whitespace in Base64.
+   * In these two and in binary, characters without a replacement throw a TypeError.
    *
    * @param char - The unencodable character.
    * @param index - The zero-based code-point position in the original write where the character starts.
