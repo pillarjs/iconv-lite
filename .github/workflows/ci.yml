@@ -14,7 +14,7 @@ permissions:
   contents: read
 
 env:
-  # Retain Node 22.0 and odd releases excluded by the current Vitest engines.
+  # Retain Node 20, 22.0 and odd releases excluded by the current Vitest engines.
   # These ranges are only for compatibility jobs; package.json tracks current tooling.
   VITEST_COMPAT_VERSION: '^3.2.7'
   VITE_COMPAT_VERSION: '^6.4.5'
@@ -114,8 +114,11 @@ jobs:
       matrix:
         os: [ubuntu-latest, windows-2022]
         # 27 is an alpha until its first stable release.
-        node-version: ["22.0.0", 22, 23, 24, 25, 26, 27]
+        node-version: ["20.0.0", 20, "22.0.0", 22, 23, 24, 25, 26, 27]
         exclude:
+          # The oldest versions run only on Linux.
+          - os: windows-2022
+            node-version: "20.0.0"
           # Skip: setup-node ships a broken bundled npm for the exact 22.0.0 build on Windows
           # ("Cannot find module 'C:\npm\prefix\node_modules\npm\bin\npm-cli.js'")
           - os: windows-2022
@@ -148,7 +151,7 @@ jobs:
         shell: bash
 
       - name: Select compatible Vitest for Node ${{ matrix.node-version }}
-        if: matrix.node-version == '22.0.0' || matrix.node-version == 22 || matrix.node-version == 23 || matrix.node-version == 25
+        if: matrix.node-version == '20.0.0' || matrix.node-version == 20 || matrix.node-version == '22.0.0' || matrix.node-version == 22 || matrix.node-version == 23 || matrix.node-version == 25
         shell: bash
         run: |
           npm pkg delete 'devDependencies.@vitest/browser-playwright'
@@ -169,13 +172,13 @@ jobs:
       - name: Check types
         run: npm run typecheck
 
-      # Node 22.0 lacks native TypeScript support; its library tests still run above.
+      # Node 20 and 22.0 lack native TypeScript support; their library tests still run above.
       - name: Check out the Web Platform Tests
-        if: matrix.node-version != '22.0.0'
+        if: matrix.node-version != '20.0.0' && matrix.node-version != 20 && matrix.node-version != '22.0.0'
         run: node test/wpt/checkout.ts
 
       - name: Check WPT encoding conformance
-        if: matrix.node-version != '22.0.0'
+        if: matrix.node-version != '20.0.0' && matrix.node-version != 20 && matrix.node-version != '22.0.0'
         shell: bash
         run: |
           for backend in node web; do
@@ -183,7 +186,7 @@ jobs:
           done
 
       - name: WPT encoding conformance report
-        if: matrix.node-version != '22.0.0'
+        if: matrix.node-version != '20.0.0' && matrix.node-version != 20 && matrix.node-version != '22.0.0'
         shell: bash
         continue-on-error: true
         run: |

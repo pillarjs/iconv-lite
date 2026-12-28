@@ -15,7 +15,7 @@ A `> [!REQUIRED]` callout under a heading makes the whole section **mandatory**:
 
 1. **Performance.** Codecs are as fast as reasonably possible, even at some cost in memory and code simplicity.
 2. **Only pay for what you use.** Importing the library is quick and light. A codec's tables are built on first use, never at import: generated tables are lazy factories (`encodings/tables/*.ts`).
-3. **Compatibility.** Node.js ≥ 22 and all major browsers, with the same output on both ([Both backends behave the same](#both-backends-behave-the-same)).
+3. **Compatibility.** Node.js ≥ 20 and all major browsers, with the same output on both ([Both backends behave the same](#both-backends-behave-the-same)).
 4. **Simple, boring code and no runtime dependencies.** `package.json` has no `dependencies`; never add one.
 5. **Simple, convenient API.** Starting to use the library takes little time; a new option or entry point must earn its place.
 
@@ -63,7 +63,7 @@ Use **npm**. Every repository task is a `package.json` script; the ones whose us
 - `npm run test:performance` — Benchmarks against the published release and competitors; see [performance/README.md](./performance/README.md).
 - `npm run generate` — Regenerates the encoding tables from `generation/`.
 
-**CI must come back fully green**; read the job list from `.github/workflows/ci.yml`, not memory. It runs lint, size, typecheck, tests with coverage on Node 22.0.0 through 26 and the Node 27 alpha (which may fail) on Linux, macOS and Windows, WPT conformance and benchmarks.
+**CI must come back fully green**; read the job list from `.github/workflows/ci.yml`, not memory. It runs lint, size, typecheck, tests with coverage on Node 20.0.0 through 26 and the Node 27 alpha (which may fail) on Linux, macOS and Windows, WPT conformance and benchmarks.
 
 ## Architecture
 
@@ -162,7 +162,7 @@ These files are large: never read one whole. Search for the symbol, then read th
 
 ### Target the Node baseline
 
-`package.json` `engines` is **Node ≥ 22**, and CI tests 22.0.0 itself. Don't use a JavaScript or Node API newer than Node 22.0.0 in `lib/`, `backends/` or `encodings/`: it passes locally and fails that job. The 22.0.0 job also skips WPT, since it can't run `.ts` files directly.
+`package.json` `engines` is **Node ≥ 20**, and CI tests 20.0.0 itself. Don't use a JavaScript or Node API newer than Node 20.0.0 in `lib/`, `backends/` or `encodings/`: it passes locally and fails that job. The Node 20 and 22.0.0 jobs also skip WPT, since they can't run `.ts` files directly.
 
 ### Keep the hot path lean
 
