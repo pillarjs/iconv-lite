@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
 import { fileURLToPath } from "node:url"
+import { build } from "vite"
 import iconv, { encode, decode, encodeStream, encodeWebStream, decodeWebStream } from "iconv-lite"
 import utils from "./helpers/utils.js"
 
@@ -50,6 +51,33 @@ describe("ES module entry points", function () {
       assert.equal(iconv.encode("hello", "utf8").constructor, Uint8Array)
       assert.equal("encodeStream" in iconv, false)
     `], { cwd: fileURLToPath(new URL("..", import.meta.url)), stdio: "pipe" })
+  })
+
+  it("keeps its backend when bundled for Node", async function () {
+    const cwd = fileURLToPath(new URL("..", import.meta.url))
+    const source = `
+      import assert from "node:assert/strict"
+      import iconv, { decode } from "iconv-lite"
+      assert(Buffer.isBuffer(iconv.encode("中文", "gbk")))
+      assert.equal(decode(iconv.encode("中文", "gbk"), "gbk"), "中文")
+    `
+    const result = await build({
+      root: cwd,
+      configFile: false,
+      logLevel: "silent",
+      ssr: { noExternal: true },
+      build: { ssr: "app.js", write: false },
+      plugins: [{
+        name: "app",
+        enforce: "pre",
+        resolveId: id => id.endsWith("app.js") ? "\0app.js" : undefined,
+        load: id => id === "\0app.js" ? source : undefined
+      }]
+    })
+    assert("output" in result)
+    execFileSync(process.execPath, ["--input-type=module"], { cwd, input: result.output[0].code, stdio: "pipe" })
+    // The library must be inside the bundle, not imported by it.
+    assert.doesNotMatch(result.output[0].code, /from\s*["']iconv-lite/)
   })
 
   it("keeps Node and Web entry points independent", async function () {

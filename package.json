@@ -14,7 +14,7 @@
     ],
     "author": "Alexander Shtuchkin <ashtuchkin@gmail.com>",
     "main": "./dist/lib/index-node.js",
-    "typings": "./dist/lib/index.d.ts",
+    "typings": "./dist/lib/index-node.d.ts",
     "homepage": "https://github.com/pillarjs/iconv-lite",
     "bugs": "https://github.com/pillarjs/iconv-lite/issues",
     "funding": {
@@ -84,7 +84,7 @@
                 "default": "./dist/lib/index-web.js"
             },
             "node": {
-                "types": "./dist/lib/index.d.ts",
+                "types": "./dist/lib/index-node.d.ts",
                 "default": "./dist/lib/index-node.js"
             },
             "default": {
