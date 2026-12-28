@@ -16,19 +16,11 @@
 
 ### 🚀 Improvements
 
-- Make the UTF-8, CESU-8, binary, hex and Base64 codecs of `iconv-lite/codecs` 0.6–1.1 kB smaller after Brotli compression, for example 4.3 kB to 3.5 kB for UTF-8. Each now bundles only its own codec class instead of all five. `iconv-lite/encodings/internal.js` now has named exports only, like the other codec modules.
+- Add `iconv-lite/codecs`, which exports one codec per built-in encoding, such as `codecs.gbk.decode(bytes)` and `codecs.utf8.encode(text)`. With Rollup, rolldown and Vite production builds, an application bundles only the codecs it imports: about 3.4 kB for UTF-8, 4.9 kB for Windows-1252 and 21 kB for GBK, instead of 85 kB for `iconv-lite/web`, minified and Brotli-compressed. These bundles leave out `iconv-lite`'s encoding registry and label cache. esbuild can't drop unused codecs, so it bundles all of them, about 300 kB minified.
 
-- Shrink the published package by 40 kB unpacked, from 484 kB to 444 kB. Each `iconv-lite/codecs` export is now one `codec()` call instead of six generated functions, so `index-codecs.js` drops from 49.5 kB to 9 kB. Rollup, rolldown and Vite production builds still include only the codecs an application imports: about 4.2 kB for UTF-8 after Brotli compression, 0.2 kB more than before. esbuild doesn't analyze `codec()`, so it bundles every codec and table, about 300 kB minified.
+- Shrink the published package from 465 kB to 444 kB unpacked, even with `iconv-lite/codecs` added, and `iconv-lite/web` from 88.5 kB to 85.2 kB after Brotli compression. The GBK, GB18030 and EUC-KR tables now compute the ideographs and Hangul syllables they hold in Unicode order instead of storing them. Type declarations no longer describe internal encoder and decoder classes: the `createEncoder()` and `createDecoder()` methods of built-in codecs return the public `EncoderStream` and `DecoderStream` types. Conversion output is unchanged.
 
-- Shrink the published type declarations by 7.1 kB. The named exports of `iconv-lite` and `iconv-lite/web`, such as `encode` and `decode`, are now typed by reference, like `Iconv["encode"]`, instead of repeating each signature. The double-byte definitions in `iconv-lite/encodings/dbcs-data.js` share the new `DBCSDefinition` type. Types, runtime behavior and bundle sizes are unchanged.
-
-- Shrink the published package by 8.8 kB unpacked (499 kB to 490 kB). The type declarations of the built-in codecs no longer describe their internal encoder and decoder classes: `createEncoder()` and `createDecoder()` now return the public `EncoderStream` and `DecoderStream` types. Runtime code and bundle sizes are unchanged.
-
-- Make each `iconv-lite/codecs` bundle about 0.35 kB smaller after Brotli compression, for example 5.2 kB to 4.8 kB for UTF-8 and 6.8 kB to 6.4 kB for x-user-defined. The package now declares `"sideEffects": false`, so bundlers drop modules an application doesn't use, such as UTF-7. Lookup tables in shared modules, such as the VLQ decoder's, are now built on first use instead of on import.
-
-- Shrink the GBK, GB18030 and EUC-KR tables by computing the ideographs and Hangul syllables they hold in Unicode order, instead of storing them. `iconv-lite/web` is 4.8 kB smaller after Brotli compression (89.9 kB to 85.2 kB), a GBK-only `iconv-lite/codecs` bundle is 3.4 kB smaller, and the published JavaScript is 14.8 kB smaller. Decoding and encoding output is unchanged, and the first use of these codecs takes about as long as before.
-
-- Add `iconv-lite/codecs`, which exports one codec per built-in encoding, such as `codecs.gbk.decode(bytes)` and `codecs.utf8.encode(text)`. Bundlers include only the codecs an application imports: about 4 kB for UTF-8, 5 kB for Windows-1252 and 21 kB for GBK, instead of about 85 kB for `iconv-lite/web`, minified and Brotli-compressed. These bundles leave out `iconv-lite`'s encoding registry and label cache.
+- Declare `"sideEffects": false`, so bundlers drop the modules an application doesn't use. `iconv-lite/encodings/internal.js` now has named exports only, like the other codec modules.
 
 - Speed up UTF-7 and UTF-7-IMAP for short text, their main use. On Node.js, 6–12 characters encode about 4–14x faster, because output uses pooled buffers and UTF-7-IMAP no longer joins two results. Input shorter than 64 bytes decodes about 1.2–1.6x faster on both backends. Output buffers also reserve less memory: at most 3 bytes per character in UTF-7 and 4 in UTF-7-IMAP, instead of 5.
 
@@ -42,11 +34,9 @@
 
 - Speed up UTF-16 encoding of short text. On the Web backend, UTF-16LE encodes about 4–5x faster up to 12 characters, 1.4–2.8x faster from 33 to 64, and 1.3x faster at 1,000. On Node.js, up to 9 characters encode about 1.1–1.5x faster in both byte orders. The new check for unpaired surrogates slows down longer non-ASCII text on Node.js, up to about 2x.
 
-- Encode short text faster in GBK, GB18030, Big5, EUC-KR, Shift_JIS and EUC-JP. On the Web backend, output of up to 64 bytes no longer allocates an oversized `ArrayBuffer`: GBK text of 24–48 characters with ASCII encodes about 3–5x faster. On Node.js, ASCII text encodes about 1.1–1.6x faster from 24 to 128 characters and about 2x faster at 1,000.
+- Encode text faster in GBK, GB18030, Big5, EUC-KR, Shift_JIS and EUC-JP. On Node.js, ASCII text encodes about 1.1–1.6x faster from 24 to 128 characters and about 2x faster at 1,000, and other text about 1.2–1.5x faster at 5,000. On the Web backend, output of up to 64 bytes no longer allocates an oversized `ArrayBuffer`: GBK text of 24–48 characters with ASCII encodes about 3–5x faster. Chinese and Japanese text of 5,000 characters encodes about 1.2–1.3x faster there, and Korean text with spaces is unchanged.
 
 - Encode text faster in single-byte encodings such as Windows-1251. On Node.js, Cyrillic text encodes about 1.2–1.4x faster from 1,000 characters, and text with `?` or unmapped characters about 1.2–1.9x faster from 100. ASCII text encodes about 1.6–4.5x faster on Node.js from 100 characters, and about 2.8–3.8x faster on the Web backend from 5,000.
-
-- Encode long text faster in GBK, GB18030, Big5, EUC-KR, Shift_JIS and EUC-JP. At 5,000 characters, text encodes about 1.2–1.5x faster on Node.js. On the Web backend, Chinese and Japanese text encodes about 1.2–1.3x faster, and Korean text with spaces is unchanged.
 
 - Decode ISO-2022-JP and EUC-JP faster on both backends. Long Japanese text decodes about 3–4.5x faster in ISO-2022-JP and 1.3–1.6x in EUC-JP, or 1.7–2.2x in EUC-JP with half-width katakana or JIS X 0212 characters. Plain ASCII in ISO-2022-JP, common in email, decodes about 17x faster on Node.js and 5x on the Web backend at 5,000 characters.
 
@@ -58,9 +48,9 @@
 
 - Throw a `TypeError` on invalid CESU-8 input when `fatal` is set, as the documentation says. The CESU-8 decoder ignored the option and returned `U+FFFD`, so `fatal` could not detect corrupt input. A failed write leaves the decoder's state unchanged, and a truncated character at the end throws from `end()`. Valid input, including the Modified UTF-8 NUL (`C0 80`) and surrogate pairs, decodes as before.
 
-- Pass `"\uFFFD"` to `invalidCharHandler` for the control characters SO, SI and ESC in ISO-2022-JP, as the Encoding Standard reports these errors. A handler that writes HTML character references, as browsers do in forms and URLs, now gives `&#65533;` instead of `&#14;`. Output without a handler is unchanged. The Encoding Standard's encoder and decoder tests from Web Platform Tests now run in CI on both backends: over 1.1 million assertions for Big5, EUC-JP, ISO-2022-JP, Shift_JIS, EUC-KR, GBK, gb18030 and the single-byte encodings.
+- Pass `"\uFFFD"` to `invalidCharHandler` for the control characters SO, SI and ESC in ISO-2022-JP, as the Encoding Standard reports these errors. A handler that writes HTML character references, as browsers do in forms and URLs, now gives `&#65533;` instead of `&#14;`. Output without a handler is unchanged.
 
-- Accept the same chunks in Web Streams as `TextDecoderStream` and `TextEncoderStream`. `decodeWebStream()` rejected an `ArrayBuffer`, `SharedArrayBuffer`, `DataView` or any view other than `Uint8Array`; it now decodes them, and a detached buffer as no bytes. `encodeWebStream()` rejected chunks that are not strings; it now encodes their string conversion, so `42` encodes as `"42"`. The Encoding Standard's stream tests from Web Platform Tests now run in CI on both backends.
+- Accept the same chunks in Web Streams as `TextDecoderStream` and `TextEncoderStream`. `decodeWebStream()` rejected an `ArrayBuffer`, `SharedArrayBuffer`, `DataView` or any view other than `Uint8Array`; it now decodes them, and a detached buffer as no bytes. `encodeWebStream()` rejected chunks that are not strings; it now encodes their string conversion, so `42` encodes as `"42"`.
 
 - Fix Base64 input with line breaks or other ignored characters, such as MIME bodies wrapped at 76 characters. `encode(text, "base64")` could drop the last bytes, and encoder streams could also corrupt every byte after a chunk boundary, because ignored characters counted towards each group of four. The output now matches `Buffer.from(text, "base64")` for complete input, and no longer depends on where line breaks fall between chunks.
 
