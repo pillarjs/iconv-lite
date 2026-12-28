@@ -1,18 +1,18 @@
-## Unreleased
+## 0.7.4
 
 ### 🚀 Improvements
 
-* Mark legacy API as deprecated in the TypeScript definitions
+* Mark legacy API as deprecated in the TypeScript definitions - by [@bjohansebas](https://github.com/bjohansebas) in [#564](https://github.com/pillarjs/iconv-lite/pull/564)
 
     Editors now flag `toEncoding`, `fromEncoding`, `_canonicalizeEncoding`, `defaultCharUnicode`, `defaultCharSingleByte` and `skipDecodeWarning`. Everything still works, with no new warnings at runtime.
 
 ### 🐞 Bug fixes
 
-* Fix lost characters when a multibyte sequence is split across chunks
+* Fix lost characters when a multibyte sequence is split across chunks - by [@marden-melo](https://github.com/marden-melo) in [#521](https://github.com/pillarjs/iconv-lite/pull/521)
 
     When decoding a stream in a multibyte encoding (such as GB18030, Big5 or Shift_JIS), the last character of a chunk could be dropped if the previous chunk ended inside a surrogate pair or an invalid sequence. Whole-buffer `decode` was unaffected.
 
-* Fix lost characters when a UTF-7 sequence is split across chunks - by [@ConnorDev1337](https://github.com/ConnorDev1337)
+* Fix lost characters when a UTF-7 sequence is split across chunks - by [@ConnorDev1337](https://github.com/ConnorDev1337) in [#566](https://github.com/pillarjs/iconv-lite/pull/566)
 
     When decoding a stream in `utf-7` or `utf-7-imap`, characters were lost if a chunk ended just before the `-` that closes a Base64 sequence. Sometimes a stray `+` or `&` appeared instead. Whole-buffer `decode` was unaffected.
 
