@@ -297,10 +297,10 @@ class Utf32AutoDecoder {
   }
 
   end () {
-    if (this.decoder) { return this.decoder!.end() }
     // Fewer than 32 bytes arrived: decide with those.
-    const res = this._chooseDecoder()
+    const res = this.decoder ? "" : this._chooseDecoder()
     const trail = this.decoder!.end()
+    this.decoder = null // Detect the byte order of the next text again.
     return trail ? res + trail : res
   }
 

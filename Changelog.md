@@ -70,6 +70,8 @@
 
 - Replace a shift character (`+` in UTF-7, `&` in UTF-7-IMAP) at the end of the input with `�`, as the decoder already did before any other invalid character. `abc+` decoded to `abc` with no sign of the error.
 
+- Strip the BOM of every text when a decoder from `getDecoder()` is reused after `end()`, as `TextDecoder` does. Only the first BOM was stripped, so decoding `EF BB BF 41` twice returned `A` and then `\uFEFFA`. The `utf-32` decoder also detects the byte order of each text again: a UTF-32BE text after a UTF-32LE one decoded to `�`. `decode()` and streams were not affected.
+
 ## 1.0.0-beta.4
 
 ### 🚀 Improvements
