@@ -63,7 +63,7 @@ Use **npm**. Every repository task is a `package.json` script; the ones whose us
 - `npm run test:performance` — Benchmarks against the published release and competitors; see [performance/README.md](./performance/README.md).
 - `npm run generate` — Regenerates the encoding tables from `generation/`.
 
-**CI must come back fully green**; read the job list from `.github/workflows/ci.yml`, not memory. It runs lint, size, typecheck, tests with coverage on Node 22.0.0 through 26 on Linux, macOS and Windows, WPT conformance and benchmarks.
+**CI must come back fully green**; read the job list from `.github/workflows/ci.yml`, not memory. It runs lint, size, typecheck, tests with coverage on Node 22.0.0 through 26 and the Node 27 alpha (which may fail) on Linux, macOS and Windows, WPT conformance and benchmarks.
 
 ## Architecture
 
