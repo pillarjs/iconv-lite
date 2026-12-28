@@ -43,23 +43,18 @@ export interface EncodeOptions {
    */
   defaultCharByte?: number;
   /**
-   * Called when encoding a character that cannot be represented in the target encoding.
-   * Return `true` to discard the current write (or buffered end output) and return `null`.
-   * Later writes may still succeed. A cancellation also makes `iconv.encode()` return `null`.
-   * Return a string to encode it instead (an empty string omits the character).
-   * An unencodable replacement or any other return value throws a TypeError,
-   * without invoking the handler recursively.
-   * Return `false` or nothing to keep the default replacement bytes.
-   * Thrown errors propagate to the caller or become errors on `encodeStream()`.
-   *
-   * Used by single-byte and multibyte encoders, UTF-8, UTF-16, UTF-32, and binary.
-   * These encoders buffer a trailing high surrogate until the next nonempty write or `end()`.
-   * CESU-8 and UTF-7 preserve all UTF-16 code units and never invoke it.
-   * In hex and Base64 it receives characters outside the alphabet, except whitespace in Base64.
-   * In these two and in binary, characters without a replacement throw a TypeError.
+   * Also encode the characters that Big5, EUC-JP and Shift_JIS decode but, by the Encoding Standard, never encode.
+   * Use it to write back text decoded from these encodings. @default false
+   */
+  encodeLegacyChars?: boolean;
+  /**
+   * Called for each character that the target encoding cannot represent.
+   * Return a string to encode it instead, `true` to cancel the write and return `null`,
+   * or `false` or nothing for the default replacement (hex, Base64 and binary throw a TypeError).
    *
    * @param char - The unencodable character.
-   * @param index - The zero-based code-point position in the original write where the character starts.
+   * @param index - Its zero-based code-point position in the current write.
+   * @see https://github.com/pillarjs/iconv-lite/blob/HEAD/docs/options.md#invalidcharhandlerchar-index
    */
   invalidCharHandler?: (char: string, index: number) => string | boolean | void;
 }

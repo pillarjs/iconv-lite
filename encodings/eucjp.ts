@@ -6,6 +6,7 @@ import { getJis0208, getJis0212 } from "./jis.js"
 
 type EncodeTable = Uint16Array[]
 let encodeTable: EncodeTable | undefined
+let legacyTable: Uint16Array | undefined
 
 function getEncodeTable () {
   if (encodeTable) return encodeTable
@@ -36,6 +37,19 @@ function getEncodeTable () {
   return table
 }
 
+// The second and third byte of each character that only JIS X 0212 holds, for `encodeLegacyChars`.
+function getLegacyTable () {
+  if (legacyTable) return legacyTable
+  const table = new Uint16Array(0x10000)
+  const jis0212 = getJis0212()
+  for (let pointer = 0; pointer < jis0212.length; pointer++) {
+    table[jis0212[pointer]] ||= ((0xA1 + Math.floor(pointer / 94)) << 8) | (0xA1 + pointer % 94)
+  }
+  table[0] = 0 // Unassigned cells.
+  legacyTable = table
+  return table
+}
+
 function encodeUnit (table: EncodeTable, code: number) {
   return table[code >>> 8][code & 0xFF]
 }
@@ -43,12 +57,13 @@ function encodeUnit (table: EncodeTable, code: number) {
 class EucJpCodec {
   createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>): EncoderStream<Bytes> {
     const table = getEncodeTable()
-    const encoder = new EucJpEncoder(table, iconv.backend, getDefaultCharByte(options))
+    const legacy = options?.encodeLegacyChars ? getLegacyTable() : undefined
+    const encoder = new EucJpEncoder(table, legacy, iconv.backend, getDefaultCharByte(options))
     return typeof options?.invalidCharHandler === "function"
       ? new TextEncoderWithHandler(encoder, iconv.backend, options.invalidCharHandler, "eucjp",
         char => {
           const code = char.charCodeAt(0)
-          return char.length === 1 && (code < 0x80 || table[code >>> 8][code & 0xFF] !== 0)
+          return char.length === 1 && (code < 0x80 || table[code >>> 8][code & 0xFF] !== 0 || !!legacy?.[code])
         }, "\uFFFD")
       : encoder
   }
@@ -60,12 +75,14 @@ class EucJpCodec {
 
 class EucJpEncoder<Bytes extends Uint8Array> {
   #table: EncodeTable
+  #legacy: Uint16Array | undefined
   #backend: Backend<Bytes>
   #replacement: number
   #lead = false
 
-  constructor (table: EncodeTable, backend: Backend<Bytes>, replacement: number) {
+  constructor (table: EncodeTable, legacy: Uint16Array | undefined, backend: Backend<Bytes>, replacement: number) {
     this.#table = table
+    this.#legacy = legacy
     this.#backend = backend
     this.#replacement = replacement
   }
@@ -81,7 +98,8 @@ class EucJpEncoder<Bytes extends Uint8Array> {
         ])
       }
     }
-    const maxLength = (str.length + Number(this.#lead)) * 2
+    const legacy = this.#legacy
+    const maxLength = (str.length + Number(this.#lead)) * (legacy ? 3 : 2)
     const bytes = this.#backend.allocScratch?.(maxLength) ?? this.#backend.allocBytes(maxLength)
     const table = this.#table
     const replacement = this.#replacement
@@ -108,6 +126,13 @@ class EucJpEncoder<Bytes extends Uint8Array> {
         if (code < 0x80) { bytes[pos++] = code; continue }
         const mapped = table[code >>> 8][code & 0xFF]
         if (mapped === 0) {
+          const legacyCode = legacy?.[code]
+          if (legacyCode) {
+            bytes[pos++] = 0x8F
+            bytes[pos++] = legacyCode >>> 8
+            bytes[pos++] = legacyCode
+            continue
+          }
           // Only unmapped characters can be surrogates. Keep their state handling
           // out of the common mapped-character path, replacing a pair just once.
           if (code >= 0xD800 && code <= 0xDBFF) {

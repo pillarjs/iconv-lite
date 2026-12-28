@@ -75,7 +75,7 @@ UTF-7 ([RFC 2152](https://www.rfc-editor.org/rfc/rfc2152)) and UTF-7-IMAP ([RFC 
 
 ### EUC-JP
 
-Follows the [Encoding Standard](https://encoding.spec.whatwg.org/#euc-jp). Decoding supports ASCII, halfwidth katakana, JIS X 0208 and JIS X 0212. Encoding uses only JIS X 0208, so characters found only in JIS X 0212 encode as `?` or reach `invalidCharHandler`.
+Follows the [Encoding Standard](https://encoding.spec.whatwg.org/#euc-jp). Decoding supports ASCII, halfwidth katakana, JIS X 0208 and JIS X 0212. Encoding uses only JIS X 0208, so characters found only in JIS X 0212 encode as `?` or reach `invalidCharHandler`, unless you pass [`encodeLegacyChars`](./options.md#encodelegacychars).
 
 ### ISO-2022-JP
 

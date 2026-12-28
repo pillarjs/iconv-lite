@@ -103,7 +103,7 @@ These encoders write different bytes for some characters. Most only matter if yo
 | UTF-7 | Punctuation such as `!` and `"` stays as ASCII |
 | UTF-16, UTF-32 | An unpaired surrogate encodes to U+FFFD |
 
-Characters that now encode to `?` still decode. To find or replace them, use [`invalidCharHandler`](./options.md#invalidcharhandlerchar-index).
+Characters that now encode to `?` still decode. To find or replace them, use [`invalidCharHandler`](./options.md#invalidcharhandlerchar-index). To encode those of Big5 and EUC-JP as before, use [`encodeLegacyChars`](./options.md#encodelegacychars).
 
 ### Hex and Base64
 
