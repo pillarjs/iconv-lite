@@ -142,7 +142,7 @@ export default class Iconv<Bytes extends Uint8Array = Uint8Array> extends Conver
 
     // Preserve standalone calls through named exports and destructured methods.
     for (const method of [
-      "encode", "decode", "encodingExists", "addEncoding", "getCodec",
+      "encode", "decode", "encodingExists", "getEncodings", "addEncoding", "getCodec",
       "getEncoder", "getDecoder", "encodeWebStream", "decodeWebStream", "setBackend"
     ] as const) {
       // A mapped assignment keeps each bound method's overloads intact.
@@ -174,6 +174,16 @@ export default class Iconv<Bytes extends Uint8Array = Uint8Array> extends Conver
     } catch (e) {
       return false
     }
+  }
+
+  /**
+   * Lists the supported encodings by their name in iconv-lite, such as `"windows1252"`, in alphabetical order.
+   * Leaves out aliases.
+   */
+  getEncodings (): string[] {
+    const registry = this.encodings ??= this.#getEncodings()
+    // Keys that start with "_" are internal codecs, and strings are aliases.
+    return Object.keys(registry).filter(name => name[0] !== "_" && typeof registry[name] !== "string").sort()
   }
 
   /** Registers codec definitions atomically. Repeating equivalent definitions is a no-op. */

@@ -11,6 +11,7 @@ export default iconv
 export const encode: Iconv["encode"] = iconv.encode
 export const decode: Iconv["decode"] = iconv.decode
 export const encodingExists: Iconv["encodingExists"] = iconv.encodingExists
+export const getEncodings: Iconv["getEncodings"] = iconv.getEncodings
 export const addEncoding: Iconv["addEncoding"] = iconv.addEncoding
 export const toEncoding: Iconv["toEncoding"] = iconv.toEncoding
 export const fromEncoding: Iconv["fromEncoding"] = iconv.fromEncoding

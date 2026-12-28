@@ -2,6 +2,14 @@
 
 Labels are matched case-insensitively, ignoring punctuation (see [Label matching](./encoding-internals.md#label-matching)), so `Windows-1252`, `windows1252` and `win1252` are the same. Use `iconv.encodingExists(label)` to check a label at runtime.
 
+`iconv.getEncodings()` lists the supported encodings, for example to offer them in a menu. Each one appears once, by its name in iconv-lite, without its aliases:
+
+```javascript
+iconv.getEncodings(); // ['armscii8', 'big5hkscs', …, 'windows1252', …]
+```
+
+These names work as labels, but some differ from the usual ones: `big5hkscs` is Big5, `cp949` is EUC-KR, `cp866` is IBM866 and `koi8ru` is KOI8-U on the web. The list includes encodings added with `addEncoding()`, and also `hex`, `base64` and `binary`, which you may want to leave out of a menu.
+
 - **Node.js-compatible**: `utf8`, `cesu8`, `ucs2` / `utf16le`, `ascii`, `binary`, `base64`, `hex`.
 - **Unicode**: UTF-7, UTF-7-IMAP, UTF-16BE, UTF-16, UCS-4 / UTF-32 (with BOM), UTF-32LE, UTF-32BE.
 - **Single-byte**:
