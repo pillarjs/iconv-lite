@@ -29,9 +29,10 @@ iconv.encode(text, 'big5', { encodeLegacyChars: true }); // Bytes 88 59
 | --- | --- |
 | Big5 | Hong Kong characters (HKSCS) with a lead byte below `A1` |
 | EUC-JP | JIS X 0212, in three bytes |
+| GBK | The rest of Unicode, such as emoji, in the four-byte codes of GB18030 |
 | Shift_JIS | Private use characters, U+E000–U+E757 |
 
-The text survives, but its bytes can change: a character with several codes always encodes to the same one. Other encodings ignore the option. Browsers and other WHATWG encoders never write these codes, so don't use it for text you send to them.
+The text survives, but its bytes can change: a character with several codes always encodes to the same one. Other encodings ignore the option. Browsers read these codes but never write them, and older programs may not read them. Use the option to save files, not to send text to others.
 
 ### `invalidCharHandler(char, index)`
 

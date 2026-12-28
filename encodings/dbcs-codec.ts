@@ -28,7 +28,7 @@ interface DBCSOptions {
   gb18030EncoderTable?: Record<number, number | null>
   encodeSkipVals?: (number | { from: number, to: number })[]
   encodeAdd?: Record<string, number>
-  /** Also encode to the `encodeSkipVals` codes, for characters without another one. */
+  /** Also encode to the `encodeSkipVals` and `gb18030Decode` codes, for characters without another one. */
   encodeLegacyChars?: boolean
 }
 
@@ -124,11 +124,12 @@ class DBCSCodec {
       for (let lead = from; lead <= to; lead++) this._getDecodeTrieNode(lead << 8)
     }
 
-    // GBK uses GB18030 decoding without enabling its algorithmic encoder.
+    // GBK uses GB18030 decoding, but its algorithmic encoder only with `encodeLegacyChars`.
     this.gb18030TableMin = Infinity
     this.gb18030TableMax = -Infinity
-    if (typeof codecOptions.gb18030 === "function") {
-      this.gb18030 = codecOptions.gb18030()
+    const gb18030Ranges = codecOptions.gb18030 ?? (codecOptions.encodeLegacyChars ? codecOptions.gb18030Decode : undefined)
+    if (typeof gb18030Ranges === "function") {
+      this.gb18030 = gb18030Ranges()
       this.gb18030EncoderTable = codecOptions.gb18030EncoderTable
       for (const code in this.gb18030EncoderTable) {
         this.gb18030TableMin = Math.min(this.gb18030TableMin, Number(code))
@@ -198,7 +199,8 @@ class DBCSCodec {
     if (codecOptions.encodeSkipVals) {
       for (let i = 0; i < codecOptions.encodeSkipVals.length; i++) {
         const val = codecOptions.encodeSkipVals[i]
-        if (typeof val === "number") { skipEncodeChars[val] = true } else {
+        // A four-byte code, which _addLegacyChars() can't look up, is only skipped by default.
+        if (typeof val === "number") { skipEncodeChars[val] = val <= 0xFFFF || !codecOptions.encodeLegacyChars } else {
           for (let j = val.from; j <= val.to; j++) { skipEncodeChars[j] = true }
         }
       }

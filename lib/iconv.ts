@@ -43,7 +43,7 @@ export interface EncodeOptions {
    */
   defaultCharByte?: number;
   /**
-   * Also encode the characters that Big5, EUC-JP and Shift_JIS decode but, by the Encoding Standard, never encode.
+   * Also encode the characters that Big5, EUC-JP, GBK and Shift_JIS decode but, by the Encoding Standard, never encode.
    * Use it to write back text decoded from these encodings. @default false
    */
   encodeLegacyChars?: boolean;
