@@ -78,4 +78,34 @@ describe("BOM Handling", function () {
     expect(iconv.decode(body, "utf8", { stripBOM })).toBe(sampleStr)
     expect(!bomStripped).toBeTruthy()
   })
+
+  // https://encoding.spec.whatwg.org/#dom-textdecoder-decode
+  it.each(["utf8", "cesu8", "utf7", "utf16le", "utf16be", "utf16", "utf32le", "utf32be", "utf32"])("strips the BOM of each %s text when a decoder is reused after end()", function (encoding) {
+    const body = iconv.encode(sampleStr, encoding, { addBOM: true })
+    for (let split = 0; split <= body.length; split++) {
+      let boms = 0
+      const decoder = iconv.getDecoder(encoding, { stripBOM: () => { boms++ } })
+      for (let i = 0; i < 3; i++) {
+        const text = decoder.write(body.subarray(0, split)) + decoder.write(body.subarray(split)) + (decoder.end() ?? "")
+        expect(text, `split at ${split}`).toBe(sampleStr)
+      }
+      expect(boms).toBe(3)
+    }
+  })
+
+  it("keeps a U+FEFF inside a text, and strips one after a text without a BOM", function () {
+    const decoder = iconv.getDecoder("utf8")
+    expect(decoder.write(utils.bytes("41 ef bb bf 42"))).toBe("A\uFEFFB")
+    decoder.end()
+    expect(decoder.write(utils.bytes("ef bb bf 41"))).toBe("A")
+  })
+
+  it("detects the byte order of each UTF-32 text when a decoder is reused after end()", function () {
+    const decoder = iconv.getDecoder("utf32")
+    for (const text of ["short", "longer than the 32 bytes that detection needs"]) {
+      for (const encoding of ["utf32le", "utf32be"]) {
+        expect(decoder.write(iconv.encode(text, encoding, { addBOM: true })) + (decoder.end() ?? "")).toBe(text)
+      }
+    }
+  })
 })

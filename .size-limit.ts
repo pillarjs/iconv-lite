@@ -29,7 +29,7 @@ export default [
   {
     name: "All codecs bundle (Brotli)",
     path: "dist/lib/index-codecs.js",
-    limit: "84.5 kB"
+    limit: "84.3 kB"
   },
   {
     // Generated code, published whole even when bundlers drop the codecs.
@@ -42,7 +42,7 @@ export default [
   {
     name: "All encodings bundle (Brotli)",
     path: "dist/encodings/index.js",
-    limit: "83.2 kB"
+    limit: "82.9 kB"
   },
   {
     name: "Published encodings and declarations",

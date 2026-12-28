@@ -63,6 +63,9 @@ export class StripBOM {
   }
 
   end () {
+    // The next write starts a new text, which may have its own BOM.
+    this.pass = false
+    this.#bomOffset = 0
     return this.decoder.end()
   }
 }
