@@ -59,10 +59,16 @@ declare namespace iconv {
   /** Checks if a given encoding is supported by `iconv-lite`. */
   export function encodingExists (encoding: string): encoding is Encoding
 
-  /** Legacy alias for {@link iconv.encode}. */
+  /**
+   * Legacy alias for {@link iconv.encode}.
+   * @deprecated Use {@link iconv.encode}.
+   */
   export const toEncoding: typeof iconv.encode
 
-  /** Legacy alias for {@link iconv.decode}. */
+  /**
+   * Legacy alias for {@link iconv.decode}.
+   * @deprecated Use {@link iconv.decode}.
+   */
   export const fromEncoding: typeof iconv.decode
 
   /** Creates a stream that decodes binary data from a given `encoding` into strings. */
@@ -92,7 +98,10 @@ declare namespace iconv {
    */
   export function getCodec (encoding: Encoding): Codec
 
-  /** Strips all non-alphanumeric characters and appended year from `encoding`. */
+  /**
+   * Strips all non-alphanumeric characters and appended year from `encoding`.
+   * @deprecated Internal: don't rely on it.
+   */
   export function _canonicalizeEncoding (encoding: Encoding): string
 
   /** A cache of all loaded encoding definitions. */
@@ -108,15 +117,22 @@ declare namespace iconv {
   /** A cache of initialized codec objects. */
   export let _codecDataCache: Record<string, Codec>
 
-  /** The character used for untranslatable `Unicode` characters. @default "�" */
+  /**
+   * The character used for untranslatable `Unicode` characters. @default "�"
+   * @deprecated This global setting will be removed in a future version.
+   */
   export let defaultCharUnicode: string
 
-  /** The character used for untranslatable `single-byte` characters. @default "?" */
+  /**
+   * The character used for untranslatable `single-byte` characters. @default "?"
+   * @deprecated This global setting will be removed in a future version.
+   */
   export let defaultCharSingleByte: string
 
   /**
    * Skip deprecation warning when strings are used instead of Buffers during decoding.
    * Note: {@link iconv.decode} converts the string to Buffer regardless.
+   * @deprecated Pass a `Buffer` or `Uint8Array` to {@link iconv.decode} instead of a string.
    */
   export let skipDecodeWarning: boolean
 

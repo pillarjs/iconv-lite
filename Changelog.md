@@ -1,5 +1,11 @@
 ## Unreleased
 
+### 🚀 Improvements
+
+* Mark legacy API as deprecated in the TypeScript definitions
+
+    Editors now flag `toEncoding`, `fromEncoding`, `_canonicalizeEncoding`, `defaultCharUnicode`, `defaultCharSingleByte` and `skipDecodeWarning`. Everything still works, with no new warnings at runtime.
+
 ### 🐞 Bug fixes
 
 * Fix lost characters when a multibyte sequence is split across chunks
