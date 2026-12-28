@@ -7,7 +7,7 @@ To move from 0.7 to 1.0, most applications only need Node.js 22 and a look at th
 1. **Run Node.js 22 or later**, or 22.12 or later if you load the package with `require()` ([Loading the package](#loading-the-package)).
 2. **Search for the labels in [Changed encodings](#changed-encodings)**, mainly `latin1`, `ascii`, `gb2312` and `utf-16`.
 3. **Pass bytes to `decode()` and strings to `encode()`** ([Input types](#input-types)).
-4. **Replace the [removed API](#removed-api)**: default characters, `enableStreamingAPI()` and imports from `iconv-lite/lib`.
+4. **Replace the [removed API](#removed-api)**: `toEncoding()`, `fromEncoding()`, default characters, `enableStreamingAPI()` and imports from `iconv-lite/lib`.
 5. **In browsers, expect `Uint8Array`** instead of `Buffer` ([Browsers](#browsers)).
 6. **In TypeScript, import the types by name** ([TypeScript](#typescript)).
 
@@ -115,6 +115,7 @@ Characters that now encode to `?` still decode. To find or replace them, use [`i
 
 | 0.7 | 1.0 |
 | --- | --- |
+| `iconv.toEncoding()`, `iconv.fromEncoding()` | `iconv.encode()`, `iconv.decode()` |
 | `iconv.defaultCharSingleByte = "!"` | `encode(text, label, { defaultCharByte: 0x21 })` |
 | `iconv.defaultCharUnicode = "?"` | `decode(bytes, label, { defaultCharUnicode: "?" })` |
 | `iconv.skipDecodeWarning` | Delete it: strings now throw |

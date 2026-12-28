@@ -137,12 +137,6 @@ describe("Generic UTF8-UCS2 tests", function () {
     }).toThrowError()
   })
 
-  it("Aliases toEncoding and fromEncoding work the same as encode and decode", function () {
-    expect(iconv.toEncoding(testString, "latin1")).toStrictEqual(iconv.encode(testString, "latin1"))
-    const bytes = new TextEncoder().encode(testStringLatin1)
-    expect(iconv.fromEncoding(bytes, "latin1")).toBe(iconv.decode(bytes, "latin1"))
-  })
-
   it("handles Object & Array prototypes monkey patching", function () {
     const prototypes: [object, string][] = [[Object.prototype, "permits"], [Array.prototype, "sample2"]]
     const descriptors = prototypes.map(([prototype, key]) => Object.getOwnPropertyDescriptor(prototype, key))

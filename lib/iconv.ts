@@ -128,10 +128,6 @@ export default class Iconv<Bytes extends Uint8Array = Uint8Array> extends Conver
   #labelRegistry: EncodingDefinitions<Bytes> | null = null
   /** The `_codecDataCache` key of the codec `#resolveCodec` returned last. */
   #resolvedKey = ""
-  /** Legacy alias for {@link Iconv.encode}. */
-  declare readonly toEncoding: Iconv<Bytes>["encode"]
-  /** Legacy alias for {@link Iconv.decode}. */
-  declare readonly fromEncoding: Iconv<Bytes>["decode"]
   /** `getEncodings` creates the registry on first use. */
   constructor (backend: Backend<Bytes> | undefined, getEncodings: () => EncodingDefinitions<Bytes>) {
     super()
@@ -148,9 +144,6 @@ export default class Iconv<Bytes extends Uint8Array = Uint8Array> extends Conver
       // A mapped assignment keeps each bound method's overloads intact.
       Object.assign(this, { [method]: this[method].bind(this) })
     }
-
-    this.toEncoding = this.encode
-    this.fromEncoding = this.decode
 
     if (backend !== undefined) this.setBackend(backend)
   }
