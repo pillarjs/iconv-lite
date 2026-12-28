@@ -6,6 +6,8 @@
 
 - Start over when a decoder from `getDecoder()` throws with `fatal`, as the Encoding Standard [now requires](https://github.com/whatwg/encoding/pull/369) of `TextDecoder`. The next `write()` decodes only its own bytes and handles a BOM again. Before, each encoding behaved differently: GBK, EUC-JP and other multibyte decoders kept the unread bytes of the failed chunk, ISO-2022-JP stayed in its character set, and UTF-32 could misread or reject everything that followed. For example, after `FF 42 81` failed in GBK, writing `41 42` returned `B丄B`; it now returns `AB`. To keep the text around an error, decode without `fatal`. `decode()` and streams are unaffected.
 
+- Export only the double-byte tables from `iconv-lite/encodings/`, as `iconv-lite/encodings/tables/*.js`. The other files, such as `iconv-lite/encodings/index.js`, are now internal, so they can change without breaking applications. Importing `iconv-lite` already loads every encoding. To list them, use `getEncodings()`; to import only some, use `iconv-lite/codecs`.
+
 - Remove `toEncoding()` and `fromEncoding()`, the original names of `encode()` and `decode()`. They were undocumented aliases of the same functions, so rename the calls: the arguments and results are the same.
 
 - Stop encoding Big5 characters to Hong Kong Supplementary Character Set (HKSCS) codes with a lead byte below `A1`, as the Encoding Standard requires. The 3,837 characters that exist only there, such as `À` (`88 59`) and the sequence `Ê̄` (`88 62`), now encode as `?` or reach `invalidCharHandler`. Browsers and other WHATWG encoders already reject them. Decoding is unchanged, and HKSCS codes with a lead byte from `A1` up, such as `FA 40` (`𠕇`), still encode.
@@ -34,7 +36,7 @@
 
 - Shrink the published package from 465 kB to 444 kB unpacked, even with `iconv-lite/codecs` added, and `iconv-lite/web` from 88.5 kB to 85.2 kB after Brotli compression. The GBK, GB18030 and EUC-KR tables now compute the ideographs and Hangul syllables they hold in Unicode order instead of storing them. Type declarations no longer describe internal encoder and decoder classes: the `createEncoder()` and `createDecoder()` methods of built-in codecs return the public `EncoderStream` and `DecoderStream` types. Conversion output is unchanged.
 
-- Declare `"sideEffects": false`, so bundlers drop the modules an application doesn't use. `iconv-lite/encodings/internal.js` now has named exports only, like the other codec modules.
+- Declare `"sideEffects": false`, so bundlers drop the modules an application doesn't use.
 
 - Speed up UTF-7 and UTF-7-IMAP for short text, their main use. On Node.js, 6–12 characters encode about 4–14x faster, because output uses pooled buffers and UTF-7-IMAP no longer joins two results. Input shorter than 64 bytes decodes about 1.2–1.6x faster on both backends. Output buffers also reserve less memory: at most 3 bytes per character in UTF-7 and 4 in UTF-7-IMAP, instead of 5.
 

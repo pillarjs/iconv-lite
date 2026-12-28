@@ -18,8 +18,8 @@
       "iconv-lite/codecs": [
         "./lib/index-codecs.ts"
       ],
-      "iconv-lite/encodings/*.js": [
-        "./encodings/*.ts"
+      "iconv-lite/encodings/tables/*.js": [
+        "./encodings/tables/*.ts"
       ]
     },
     "types": [

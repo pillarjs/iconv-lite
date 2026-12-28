@@ -31,9 +31,9 @@ describe("ES module entry points", function () {
         const assert = require("node:assert/strict")
         const { default: iconv, encode } = await import("iconv-lite")
         const { default: web } = await import("iconv-lite/web")
-        const { default: getEncodings } = await import("iconv-lite/encodings/index.js")
+        const { default: cp950 } = await import("iconv-lite/encodings/tables/cp950.js")
         assert.equal(encode, iconv.encode)
-        assert.equal(typeof getEncodings().utf8, "object")
+        assert.equal(typeof cp950, "function")
         assert.notEqual(iconv, web)
         assert.equal(web.encode("hello", "utf8").constructor, Uint8Array)
         assert.equal("encodeStream" in web, false)
@@ -88,11 +88,16 @@ describe("ES module entry points", function () {
     `], { cwd: fileURLToPath(new URL("..", import.meta.url)), stdio: "pipe" })
   })
 
-  it("exports encoding modules", async function () {
-    const { default: getEncodings } = await import("iconv-lite/encodings/index.js")
-
-    assert.equal(typeof getEncodings, "function")
-    assert.ok("utf8" in getEncodings())
+  it("exports the double-byte tables, to extend one", function () {
+    execFileSync(process.execPath, ["--input-type=module", "-e", `
+      import assert from "node:assert/strict"
+      import iconv from "iconv-lite"
+      import cp950 from "iconv-lite/encodings/tables/cp950.js"
+      iconv.addEncoding({ big5pua: { type: "_dbcs", table: () => [cp950(), [["fa40", "\\ue000", 62]]] } })
+      const bytes = iconv.encode("中\\ue001", "big5pua")
+      assert.equal(bytes.toString("hex"), "a4a4fa41")
+      assert.equal(iconv.decode(bytes, "big5pua"), "中\\ue001")
+    `], { cwd: fileURLToPath(new URL("..", import.meta.url)), stdio: "pipe" })
   })
 
   it("exports package.json", async function () {
@@ -105,7 +110,7 @@ describe("ES module entry points", function () {
     // Check Node's package exports directly, outside Vitest's module resolver.
     execFileSync(process.execPath, ["--input-type=module", "-e", `
       import assert from "node:assert/strict"
-      for (const path of ["utils", "lib/index.js", "lib/iconv.js", "lib/utils.js", "backends/node.js", "backends/web.js"]) {
+      for (const path of ["utils", "lib/index.js", "lib/iconv.js", "lib/utils.js", "backends/node.js", "backends/web.js", "encodings", "encodings/index.js", "encodings/internal.js", "encodings/sbcs-data.js"]) {
         await assert.rejects(import("iconv-lite/" + path), { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" })
       }
     `], { cwd: fileURLToPath(new URL("..", import.meta.url)), stdio: "pipe" })

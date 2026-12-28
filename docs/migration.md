@@ -130,7 +130,10 @@ iconv.encode(base64url, "base64", { invalidCharHandler })
 | `iconv.skipDecodeWarning` | Delete it: strings now throw |
 | `iconv.enableStreamingAPI(stream)` | Delete it in Node.js. In browsers, use Web Streams |
 | Adding encodings to `iconv.encodings` | [`iconv.addEncoding()`](./encoding-packages.md) |
-| `iconv-lite/encodings` | `iconv-lite/encodings/index.js` |
+| `iconv-lite/encodings`, to load the encodings early | Delete it: `iconv-lite` loads them |
+| `iconv-lite/encodings`, to list the encodings | `iconv.getEncodings()` |
+| `iconv-lite/encodings/tables/*.json` | [`iconv-lite/encodings/tables/*.js`](./encoding-internals.md#extending-a-built-in-table) |
+| Other files in `iconv-lite/encodings/` | Not available: import from `iconv-lite` or `iconv-lite/codecs` |
 | `iconv-lite/lib/*` | Not available: import from `iconv-lite` |
 
 **Assigning `defaultCharSingleByte` or `defaultCharUnicode` doesn't throw, but has no effect.** Search your code for both names.

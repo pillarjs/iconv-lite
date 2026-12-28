@@ -58,7 +58,7 @@ The functions are also named exports: `import { encode, decode } from 'iconv-lit
 | `iconv-lite` | Node.js: returns `Buffer`, adds Node streams. Bundlers pick the Web build for browsers. |
 | `iconv-lite/web` | Browsers and other runtimes: returns `Uint8Array`, without a `Buffer` polyfill. |
 | `iconv-lite/codecs` | Smaller bundles: import only the encodings you use, such as `codecs.gbk.decode(bytes)`. |
-| `iconv-lite/encodings/*.js` | The built-in definitions and tables, to [extend one](./docs/encoding-internals.md#extending-a-built-in-table). |
+| `iconv-lite/encodings/tables/*.js` | The built-in double-byte tables, to [extend one](./docs/encoding-internals.md#extending-a-built-in-table). |
 
 ### Smaller bundles
 
