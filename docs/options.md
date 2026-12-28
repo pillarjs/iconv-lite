@@ -40,6 +40,21 @@ The replacement must be representable in the target encoding; otherwise, or for 
 
 The handler covers unmappable characters in single-byte and multibyte encodings, unpaired surrogates in UTF-8, UTF-16 and UTF-32, and characters above U+00FF in `binary`. CESU-8 and UTF-7 preserve unpaired surrogates and never call it. `hex` and `base64` reject the option.
 
+#### Transliteration
+
+To replace unsupported characters with similar text, call a transliteration library such as [unidecode-plus](https://www.npmjs.com/package/unidecode-plus) from the handler. Characters the target encoding supports stay as they are:
+
+```javascript
+import unidecode from 'unidecode-plus';
+
+// A few emoji, such as 😂, transliterate to text with a non-ASCII hyphen (U+2011).
+const invalidCharHandler = char => unidecode(char).replaceAll('\u2011', '-');
+
+iconv.encode('Café 北京', 'iso-8859-1', { invalidCharHandler }); // "Café Bei Jing "
+```
+
+The handler receives one code point at a time, so it can't adjust spacing or read an emoji sequence as a whole.
+
 ## Invalid encoded input
 
 ### `fatal`
