@@ -12,7 +12,7 @@
 * Faster than [node-iconv](https://github.com/bnoordhuis/node-iconv) ([benchmarks](./performance/README.md)).
 * Intuitive encode/decode API, including Streaming support.
 * Native ES modules for Node.js and browsers, with automatic backend selection in compatible bundlers.
-* Typescript [type definition file](https://github.com/ashtuchkin/iconv-lite/blob/master/lib/index.ts) included.
+* Typescript [type definition file](https://github.com/ashtuchkin/iconv-lite/blob/master/lib/index-node.ts) included.
 * In React Native, import `iconv-lite/web`. [Web Streams](./docs/streaming.md#web-streams) require a global `TransformStream`, either built in or provided by a polyfill.
 
 ## Usage
