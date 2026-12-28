@@ -144,16 +144,7 @@ class Utf16EndianDecoder {
   #decodeStream (buf: Uint8Array) {
     const decoder = this.decoder ??= new TextDecoder(this.label, { ignoreBOM: true, fatal: this.fatal })
     this.clean = false
-    let res
-    try {
-      res = decoder.decode(buf, { stream: true })
-    } catch (e) {
-      // An error discards pending input: start over with a fresh TextDecoder.
-      this.decoder = null
-      this.odd = 0
-      this.clean = true
-      throw e
-    }
+    const res = decoder.decode(buf, { stream: true })
     this.odd ^= buf.length & 1
     // After whole code units, TextDecoder only holds back a lead surrogate.
     if (this.odd === 0 && buf.length >= 2) {

@@ -44,7 +44,7 @@ describe("CESU-8 codec", function () {
     expect(iconv.decode(utils.bytes("41 c0 80 42 ed a0 bd ed b8 b1"), "cesu8", { fatal: true })).toBe("A\u0000B😱")
   })
 
-  it("rejects a fatal write without losing the decoder's state", function () {
+  it("stays usable after a fatal error", function () {
     const decoder = iconv.getDecoder("cesu8", { fatal: true })
     expect(decoder.write(utils.bytes("e2"))).toBe("")
     expect(decoder.write(utils.bytes("82"))).toBe("")

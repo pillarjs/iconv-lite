@@ -60,7 +60,6 @@ describe("DBCS ASCII blocks", function () {
     const fatal = iconv.getDecoder("gbk", { fatal: true })
     expect(fatal.write(utils.bytes([0x81]))).toBe("")
     expect(() => fatal.write(bytes)).toThrow(TypeError)
-    expect(fatal.write(utils.bytes([]))).toBe(" ".repeat(128))
   })
 
   it("retains an incomplete sequence after a fast ASCII prefix", function () {

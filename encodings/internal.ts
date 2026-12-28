@@ -311,7 +311,6 @@ class InternalDecoderCesu8 {
     this.#fatal = fatal
   }
 
-  // write() stores its state only at the end, so a fatal error rejects the whole write.
   #invalid () {
     if (this.#fatal) throw new TypeError("Invalid CESU-8 sequence")
     return this.#defaultCharUnicode

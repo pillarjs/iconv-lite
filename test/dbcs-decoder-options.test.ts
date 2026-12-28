@@ -78,7 +78,6 @@ describe("DBCS decoder fatal option", function () {
       expect(() => strict.write(input)).toThrowError(TypeError)
       expect(lenient.write(input) + lenient.end()).toBe("� ")
       expect(instance.decode(input, alias)).toBe("� ")
-      expect(strict.end()).toBe(" ")
       expect(strict.end()).toBe("")
     })
   }
@@ -99,27 +98,6 @@ describe("DBCS decoder fatal option", function () {
     })
   }
 
-  for (const [encoding, hex, next, expected] of [
-    ["big5", "81 40", "41", "@A"],
-    ["shift_jis", "81 7f", "41", "\u007fA"],
-    ["euc-jp", "8f a2 20", "a1 a1", " \u3000"],
-    ["euc-kr", "c7 41", "42", "AB"],
-    ...["gbk", "gb18030"].flatMap(encoding => [
-      [encoding, "a0 30 2b", "41", "0+A"],
-      [encoding, "fe 39 fe 40", "41", "9\uFA0CA"]
-    ])
-  ]) {
-    it(`${encoding} preserves restored bytes after fatal ${hex} at every chunk boundary`, function () {
-      const input = utils.bytes(hex)
-      for (let split = 0; split < input.length; split++) {
-        const decoder = iconv.getDecoder(encoding, { fatal: true })
-        expect(decoder.write(input.subarray(0, split))).toBe("")
-        expect(() => decoder.write(input.subarray(split))).toThrowError(TypeError)
-        expect(decoder.write(utils.bytes(next)) + decoder.end(), `split at ${split}`).toBe(expected)
-      }
-    })
-  }
-
   for (const encoding of ["gbk", "gb18030"]) {
     for (const hex of ["84 31 a5 30", "8f 39 fe 39", "e3 32 9a 36", "fe 39 fe 39"]) {
       it(`${encoding} consumes invalid four-byte pointer ${hex} before throwing`, function () {
@@ -132,31 +110,5 @@ describe("DBCS decoder fatal option", function () {
         }
       })
     }
-
-    it(encoding + " owns restored and unread input after an error", function () {
-      const input = utils.bytes("a0 30 2b 41")
-      const decoder = iconv.getDecoder(encoding, { fatal: true })
-      expect(() => decoder.write(input)).toThrowError(TypeError)
-      input.fill(0)
-      expect(decoder.write(utils.bytes([]))).toBe("0+A")
-      expect(decoder.end()).toBe("")
-    })
-
-    it(encoding + " can fail again while processing restored bytes", function () {
-      const decoder = iconv.getDecoder(encoding, { fatal: true })
-      expect(() => decoder.write(utils.bytes("81 30 ff 41"))).toThrowError(TypeError)
-      expect(() => decoder.write(utils.bytes([]))).toThrowError(TypeError)
-      expect(decoder.write(utils.bytes("42")) + decoder.end()).toBe("AB")
-    })
-
-    it(encoding + " clears queued bytes when finalization throws", function () {
-      for (const hex of ["81 30 ff 41", "81 20 81"]) {
-        const decoder = iconv.getDecoder(encoding, { fatal: true })
-        expect(() => decoder.write(utils.bytes(hex))).toThrowError(TypeError)
-        expect(() => decoder.end()).toThrowError(TypeError)
-        expect(decoder.end()).toBe("")
-        expect(decoder.write(utils.bytes("41")) + decoder.end()).toBe("A")
-      }
-    })
   }
 })

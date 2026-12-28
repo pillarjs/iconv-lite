@@ -325,15 +325,8 @@ class Utf7Decoder {
     this.units = new Uint16Array(0) // Reused across runs; grows lazily.
   }
 
-  // A fatal error drops the carried run: it belongs to the run that failed.
   #invalid () {
-    if (this.#fatal) {
-      this.inBase64 = false
-      this.pending = ""
-      this.sawBase64 = false
-      this.#highSurrogate = ""
-      throw new TypeError("Invalid UTF-7 sequence")
-    }
+    if (this.#fatal) throw new TypeError("Invalid UTF-7 sequence")
     return "\uFFFD"
   }
 

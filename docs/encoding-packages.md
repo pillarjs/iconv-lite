@@ -117,7 +117,8 @@ complete-input fast path: `iconv.decode()` uses it instead of `write()` and `end
 Both directions must preserve incomplete sequences across chunks, tolerate empty
 chunks, and flush pending state at end. Copy any input bytes retained after
 `write()` returns. Propagate errors by throwing; Node streams and Web Streams
-forward them to their consumers. Cancellation does not call `end()`.
+forward them to their consumers. Cancellation does not call `end()`. With `fatal`,
+`getDecoder()` replaces a decoder that throws with a new one, so it needs no cleanup.
 
 ## Backend interface
 

@@ -827,7 +827,6 @@ class DBCSDecoder {
 
   #defaultCharUnicode: string
   #fatal: boolean
-  #pending: number[] | undefined
 
   constructor (codec: DBCSCodec, backend: Backend, options: DecodeOptions | undefined) {
     this.asciiCompatible = codec.asciiCompatible
@@ -844,29 +843,12 @@ class DBCSDecoder {
     this.gb18030 = codec.gb18030Decode
   }
 
-  #fail (buf?: Uint8Array | number[], start = 0): never {
-    // The decoder resets its partial sequence before reporting an error, but
-    // restored and unread bytes remain in the input queue for a later write.
-    const pending = []
-    if (buf) {
-      for (let i = start; i < buf.length; i++) {
-        pending.push(i < 0 ? this.prevBytes[i + this.prevBytes.length] : buf[i])
-      }
-    }
-    this.nodeIdx = 0
-    this.prevBytes.length = 0
-    this.#pending = pending.length ? pending : undefined
+  // getDecoder() replaces a decoder that throws, so its state can stay as it is.
+  #fail (): never {
     throw new TypeError("Invalid multibyte sequence")
   }
 
   write (buf: Uint8Array | number[]): string {
-    if (this.#pending) {
-      const input = new Uint8Array(this.#pending.length + buf.length)
-      input.set(this.#pending)
-      input.set(buf, this.#pending.length)
-      this.#pending = undefined
-      buf = input
-    }
     if (buf.length === 0) return ""
     if (buf.length >= NATIVE_ASCII_MIN_BYTES && this.asciiCompatible && this.nodeIdx === 0 && this.prevBytes.length === 0 && !Array.isArray(buf)) {
       // Avoid a native scan when either endpoint already rules out an ASCII block.
@@ -913,6 +895,7 @@ class DBCSDecoder {
       } else if (uCode === UNASSIGNED) { // Unknown char.
         // TODO: Callback with seq.
         uCode = 0xFFFD
+        if (this.#fatal) this.#fail()
         errors?.push(j)
         if (i - seqStart !== 1 || curByte < 0x80) {
           // Other invalid pairs consume a non-ASCII second byte with the lead.
@@ -921,7 +904,6 @@ class DBCSDecoder {
           // so i - seqStart === 1 also detects a second byte across chunks.
           i = seqStart
         }
-        if (this.#fatal) this.#fail(buf, i + 1)
       } else if (uCode === GB18030_CODE) {
         let ptr
         if (i >= 3) {
@@ -939,7 +921,7 @@ class DBCSDecoder {
           // The supplementary range maps linearly to U+10000..U+10FFFF.
           uCode = 0x10000 + ptr - GB18030_SUPPLEMENTARY_START
         } else {
-          if (this.#fatal) this.#fail(buf, i + 1)
+          if (this.#fatal) this.#fail()
           uCode = 0xFFFD
           errors?.push(j)
         }
@@ -991,18 +973,8 @@ class DBCSDecoder {
   }
 
   end () {
-    if (this.#fatal) {
-      try {
-        const result = this.#pending ? this.write([]) : ""
-        if (this.prevBytes.length) this.#fail()
-        return result
-      } finally {
-        this.nodeIdx = 0
-        this.prevBytes.length = 0
-        this.#pending = undefined
-      }
-    }
     if (this.prevBytes.length === 0) return ""
+    if (this.#fatal) this.#fail()
     if (this.gb18030) {
       // End-of-input consumes the entire incomplete sequence as one error.
       this.prevBytes.length = 0

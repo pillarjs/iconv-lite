@@ -272,19 +272,18 @@ describe("ISO-2022-JP codec", function () {
   })
 
   it.each([
-    [ESC_ROMAN + "\xff", "~", "‾"],
-    ["\x1b(I\xff", "B", "ﾂ"],
-    [ESC_JIS0208 + "\x80", "4I", "管"],
-    [ESC_JIS0208 + "4\x80", "4I", "管"],
-    [ESC_JIS0208 + "4\x1b", "(Ba", "a"],
-    ["\x1bx", "ok", "ok"],
-    ["\x1b$A", "ok", "ok"]
-  ])("preserves the active character set after a fatal write %j", function (input, next, expected) {
+    ESC_ROMAN + "\xff",
+    "\x1b(I\xff",
+    ESC_JIS0208 + "\x80",
+    ESC_JIS0208 + "4\x80",
+    ESC_JIS0208 + "4\x1b",
+    "\x1bx",
+    "\x1b$A"
+  ])("returns to ASCII after a fatal write %j", function (input) {
     const decoder = iconv.getDecoder("iso-2022-jp", { fatal: true })
     expect(() => decoder.write(buf(input))).toThrow(TypeError)
-    expect(decoder.write(buf(next))).toBe(expected)
+    expect(decoder.write(buf("~4I"))).toBe("~4I")
     expect(decoder.end()).toBeUndefined()
-    expect(decoder.write(buf("~"))).toBe("~")
   })
 
   it.each([ESC_ROMAN + "\x1b", ESC_JIS0208 + "4", ESC_JIS0208 + "\x1b$"])("resets after a fatal end %j", function (input) {

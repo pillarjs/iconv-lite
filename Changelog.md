@@ -4,6 +4,8 @@
 
 - Reject invalid hex and Base64 text in `encode()` and encoder streams. Corrupt input used to lose data without an error: `encode("4142zz43", "hex")` returned only `41 42`, and Base64 skipped unknown characters. Base64 now follows the WHATWG [forgiving-base64](https://infra.spec.whatwg.org/#forgiving-base64-decode) rules, like `atob()`: it still ignores ASCII whitespace, such as the line breaks of a MIME body, and may omit its padding. Hex follows [RFC 4648](https://www.rfc-editor.org/rfc/rfc4648#section-8). Any other character throws a `TypeError`, and so does incomplete input, such as an odd number of hex digits. `invalidCharHandler` now works with both encodings: for example, map `-` and `_` to `+` and `/` for base64url. Encoder streams also join hex digits split between chunks, which were lost. The check makes `encode(text, "base64")` up to about 1.3x slower on Node.js, and on the Web backend for text of a few characters. Text with line breaks takes longer on Node.js, about 17 µs instead of 7 µs for a 66 kB MIME body, but is about 13x faster on the Web backend. See [#231](https://github.com/pillarjs/iconv-lite/issues/231).
 
+- Start over when a decoder from `getDecoder()` throws with `fatal`, as the Encoding Standard [now requires](https://github.com/whatwg/encoding/pull/369) of `TextDecoder`. The next `write()` decodes only its own bytes and handles a BOM again. Before, each encoding behaved differently: GBK, EUC-JP and other multibyte decoders kept the unread bytes of the failed chunk, ISO-2022-JP stayed in its character set, and UTF-32 could misread or reject everything that followed. For example, after `FF 42 81` failed in GBK, writing `41 42` returned `B丄B`; it now returns `AB`. To keep the text around an error, decode without `fatal`. `decode()` and streams are unaffected.
+
 - Remove `toEncoding()` and `fromEncoding()`, the original names of `encode()` and `decode()`. They were undocumented aliases of the same functions, so rename the calls: the arguments and results are the same.
 
 - Stop encoding Big5 characters to Hong Kong Supplementary Character Set (HKSCS) codes with a lead byte below `A1`, as the Encoding Standard requires. The 3,837 characters that exist only there, such as `À` (`88 59`) and the sequence `Ê̄` (`88 62`), now encode as `?` or reach `invalidCharHandler`. Browsers and other WHATWG encoders already reject them. Decoding is unchanged, and HKSCS codes with a lead byte from `A1` up, such as `FA 40` (`𠕇`), still encode.
@@ -56,7 +58,7 @@
 
 - Throw a `RangeError` instead of a plain `Error` for an unknown encoding label, as `TextDecoder` does, so code can tell it apart from other errors, such as the `TypeError` for invalid input. The message is unchanged, and `instanceof Error` checks still work.
 
-- Throw a `TypeError` on invalid CESU-8 input when `fatal` is set, as the documentation says. The CESU-8 decoder ignored the option and returned `U+FFFD`, so `fatal` could not detect corrupt input. A failed write leaves the decoder's state unchanged, and a truncated character at the end throws from `end()`. Valid input, including the Modified UTF-8 NUL (`C0 80`) and surrogate pairs, decodes as before.
+- Throw a `TypeError` on invalid CESU-8 input when `fatal` is set, as the documentation says. The CESU-8 decoder ignored the option and returned `U+FFFD`, so `fatal` could not detect corrupt input. A truncated character at the end throws from `end()`. Valid input, including the Modified UTF-8 NUL (`C0 80`) and surrogate pairs, decodes as before.
 
 - Pass `"\uFFFD"` to `invalidCharHandler` for the control characters SO, SI and ESC in ISO-2022-JP, as the Encoding Standard reports these errors. A handler that writes HTML character references, as browsers do in forms and URLs, now gives `&#65533;` instead of `&#14;`. Output without a handler is unchanged.
 
@@ -67,8 +69,6 @@
 - Keep the text before a dangling Base64 character when decoding UTF-7 and UTF-7-IMAP. A run such as `+AGEAYgBjA-`, with one character too many, decoded to a single `�` and lost the whole run; it now decodes to `abc�`, however the input is split into chunks.
 
 - Replace a shift character (`+` in UTF-7, `&` in UTF-7-IMAP) at the end of the input with `�`, as the decoder already did before any other invalid character. `abc+` decoded to `abc` with no sign of the error.
-
-- Keep UTF-32 decoders usable after a `fatal` error. When an invalid code point was split between two chunks, every later `write()` threw, even for valid input. When the rejected chunk ended in the middle of a code point, those bytes were lost and everything after them decoded wrongly. Now only the failing `write()` is rejected, as with single-byte encodings.
 
 ## 1.0.0-beta.4
 
