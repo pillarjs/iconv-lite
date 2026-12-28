@@ -85,7 +85,17 @@ iconv.decode(Uint8Array.of(0xAA), 'windows-1253'); // '\uFFFD'
 iconv.decode(Uint8Array.of(0xAA), 'windows-1253', { fatal: true }); // Throws TypeError.
 ```
 
-A fatal single-byte decoder rejects the failing write and can still process a later valid write. Multibyte decoders keep the unread bytes of a failed write for the next write or `end()`. UTF-7 drops them and starts over.
+When a decoder from `getDecoder()` throws, it starts over, as [`TextDecoder` does](https://encoding.spec.whatwg.org/#dom-textdecoder-decode). It discards the rest of the failed chunk and any pending bytes, and handles a BOM again:
+
+```javascript
+const decoder = iconv.getDecoder('gbk', { fatal: true });
+try {
+  decoder.write(Uint8Array.of(0xFF, 0x42, 0x81)); // Throws TypeError.
+} catch {}
+decoder.write(Uint8Array.of(0x41)); // 'A'
+```
+
+Node streams and Web Streams end with the error instead.
 
 ### `defaultCharUnicode`
 

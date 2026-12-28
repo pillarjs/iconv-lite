@@ -219,11 +219,7 @@ class Iso2022JpDecoder {
   }
 
   _error (out: Uint16Array, pos: number) {
-    if (this.#fatal) {
-      // Keep the character set selected by earlier bytes when a streaming write throws.
-      this.reprocess = false
-      throw new TypeError("Invalid ISO-2022-JP sequence")
-    }
+    if (this.#fatal) throw new TypeError("Invalid ISO-2022-JP sequence")
     this.#errors?.push(pos)
     out[pos] = 0xfffd
     return pos + 1

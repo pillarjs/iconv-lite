@@ -138,7 +138,6 @@ class EucJpDecoder {
   #jis0212 = getJis0212()
   #lead = 0
   #plane = false
-  #pending: Uint8Array | undefined
   #replacement: string
   #fatal: boolean
 
@@ -149,13 +148,6 @@ class EucJpDecoder {
   }
 
   write (input: Uint8Array): string {
-    if (this.#pending) {
-      const merged = new Uint8Array(this.#pending.length + input.length)
-      merged.set(this.#pending)
-      merged.set(input, this.#pending.length)
-      this.#pending = undefined
-      input = merged
-    }
     if (!input.length) return ""
     if (!this.#lead && input.length >= NATIVE_ASCII_MIN_BYTES) {
       if ((input[0] | input[input.length - 1]) < 0x80 && this.#backend.isAscii?.(input)) {
@@ -220,12 +212,7 @@ class EucJpDecoder {
         continue
       }
       if (!code) {
-        if (this.#fatal) {
-          this.#lead = 0
-          this.#plane = false
-          this.#pending = new Uint8Array(input.subarray(i + 1))
-          throw new TypeError("Invalid multibyte sequence")
-        }
+        if (this.#fatal) throw new TypeError("Invalid multibyte sequence")
         code = 0xFFFD
         errors?.push(pos)
       }
@@ -237,16 +224,11 @@ class EucJpDecoder {
   }
 
   end () {
-    try {
-      const result = this.#pending ? this.write(new Uint8Array(0)) : ""
-      if (!this.#lead) return result
-      if (this.#fatal) throw new TypeError("Invalid multibyte sequence")
-      return result + this.#replacement
-    } finally {
-      this.#lead = 0
-      this.#plane = false
-      this.#pending = undefined
-    }
+    if (!this.#lead) return ""
+    if (this.#fatal) throw new TypeError("Invalid multibyte sequence")
+    this.#lead = 0
+    this.#plane = false
+    return this.#replacement
   }
 }
 

@@ -94,15 +94,6 @@ describe("EUC-JP derived indexes", function () {
     }
   })
 
-  it("copies unread bytes after fatal errors when the caller reuses its buffer", function () {
-    const decoder = iconv.getDecoder("eucjp", { fatal: true })
-    const bytes = utils.bytes([0xA4, 0xA4, 0xA1, 0x22, 0xA4, 0xA2])
-    expect(() => decoder.write(bytes)).toThrow(TypeError)
-    bytes.fill(0)
-    expect(decoder.write(utils.bytes([]))).toBe("\"あ")
-    expect(decoder.end()).toBe("")
-  })
-
   it("handles JIS X 0208 pairs around other planes, invalid input and chunk boundaries", function () {
     for (const [hex, expected] of [
       ["a4 a2 8f a2 af a4 a4", "あ˘い"],

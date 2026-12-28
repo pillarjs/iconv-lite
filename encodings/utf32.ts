@@ -159,7 +159,7 @@ class Utf32Decoder {
       overflow.length = 0
     }
 
-    // Keep the incomplete tail before decoding, which can throw: the next write must stay aligned.
+    // Keep the incomplete tail for the next write.
     const end = src.length - ((src.length - i) & 3)
     for (let k = end; k < src.length; k++) { overflow.push(src[k]) }
 
@@ -307,7 +307,6 @@ class Utf32AutoDecoder {
   _chooseDecoder () {
     let input = this.initialBufs[0] ?? new Uint8Array(0)
     if (this.initialBufs.length > 1) {
-      // One write: when fatal, an error in one buffer must not drop the ones after it.
       input = new Uint8Array(this.initialBufsLen)
       let offset = 0
       for (const buf of this.initialBufs) {

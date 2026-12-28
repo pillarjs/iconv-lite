@@ -2,6 +2,7 @@ import type { Backend, EncodeOptions, DecodeOptions, EncoderStream, DecoderStrea
 import type { Codec, CodecOptions, ConstructorCodec, EncodingDefinitions } from "./encoding-registry.js"
 import { canonicalizeEncoding } from "./utils.js"
 import { PrependBOM, StripBOM } from "./bom-handling.js"
+import { FatalDecoder } from "./fatal-decoder.js"
 import { createEncodeWebStream, createDecodeWebStream } from "./web-streams.js"
 
 // The conversion API on top of `backend` and `getCodec()`. Iconv adds the registry and label handling;
@@ -95,7 +96,7 @@ export default abstract class Converter<Bytes extends Uint8Array = Uint8Array, A
     if (typeof buf === "string") {
       throw new TypeError("iconv-lite can't decode() strings. Please pass Buffer or Uint8Array instead.")
     }
-    const decoder = this.getDecoder(encoding as Encoding, options)
+    const decoder = this.#createDecoder(this.getCodec(encoding as Encoding), options)
     // Codecs with a complete-input path can avoid streaming buffers and copies.
     if (decoder.decode) return decoder.decode(buf)
     const res = decoder.write(buf)
@@ -130,7 +131,13 @@ export default abstract class Converter<Bytes extends Uint8Array = Uint8Array, A
   getDecoder (...args: [...Args, options?: DecodeOptions]): DecoderStream
   getDecoder (encoding?: Encoding | DecodeOptions, options?: DecodeOptions): DecoderStream {
     const codec = this.getCodec(encoding as Encoding)
+    if (!options?.fatal) return this.#createDecoder(codec, options)
 
+    const captured = { ...options }
+    return new FatalDecoder(() => this.#createDecoder(codec, captured))
+  }
+
+  #createDecoder (codec: Codec<Bytes>, options: DecodeOptions | undefined): DecoderStream {
     let decoder
     if ("createDecoder" in codec && codec.createDecoder) {
       decoder = codec.createDecoder(options, this as unknown as WebIconv<Bytes>)

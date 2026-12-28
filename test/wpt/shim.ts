@@ -92,9 +92,7 @@ class IconvTextDecoder {
       this._decoder = null
       return result + end
     } catch (e) {
-      // decode() resets the decoder whenever it throws, even in streaming mode,
-      // so no partial state (e.g. an ISO-2022-JP mode switch) survives an error.
-      this._decoder = null
+      // Keep this._decoder: iconv-lite itself has to start over after an error.
       // In fatal mode iconv throws a TypeError; rethrow it as the test realm's TypeError so
       // assert_throws_js (which checks cross-realm instanceof) accepts it.
       if (e instanceof TypeError) throw new RealmTypeError(e.message)
