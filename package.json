@@ -1,7 +1,7 @@
 {
     "name": "iconv-lite",
     "description": "Convert character encodings in pure javascript.",
-    "version": "0.4.24",
+    "version": "0.4.25",
     "license": "MIT",
     "keywords": [
         "iconv",

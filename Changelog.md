@@ -1,6 +1,6 @@
-# Unreleased
+# 0.4.25 / 2026-12-28
 
-  * Fix lost characters when a UTF-7 or UTF-7-IMAP sequence is split across chunks (by @ConnorDev1337)
+  * Fix lost characters when a UTF-7 or UTF-7-IMAP sequence is split across chunks (#567, by @ConnorDev1337)
 
 
 # 0.4.24 / 2018-08-22
