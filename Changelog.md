@@ -281,7 +281,7 @@
 
 - Migrate to native ES modules.
 
-    Use `import iconv from "iconv-lite"` or dynamic `import()` from CommonJS. Direct `require()` is no longer supported. Node.js 22 remains the minimum version. Browser consumers can use `iconv-lite/web` or `lib/index-web.js`. Encoding modules now load at import time; DBCS table data and codecs are still initialized on demand. Mutable settings remain on the default export.
+    Use `import iconv from "iconv-lite"` or dynamic `import()` from CommonJS. `require("iconv-lite")` also works from Node.js 22.12; earlier versions throw `ERR_REQUIRE_ESM`. Node.js 22 remains the minimum version. Browser consumers can use `iconv-lite/web` or `lib/index-web.js`. Encoding modules now load at import time; DBCS table data and codecs are still initialized on demand. Mutable settings remain on the default export.
 
 - Extend custom backend requirements for internal codecs - by [@bjohansebas](https://github.com/bjohansebas) in [#429](https://github.com/pillarjs/iconv-lite/pull/429)
 
@@ -374,7 +374,11 @@
 - Use native TextDecoder for decoding - by [@JohnGu9](https://github.com/JohnGu9) and [@bjohansebas](https://github.com/bjohansebas) in [#316](https://github.com/pillarjs/iconv-lite/pull/316)
 
     While this improves compatibility with web standards, some edge cases may behave differently because the implementation of TextDecoder in Node.js or other JavaScript runtimes has issues with the specification.
-    
+
+- Throw a `TypeError` when `encode()` receives anything but a string.
+
+    `undefined`, `null` and other falsy values encoded to an empty buffer, and the rest to their string conversion, so `12` encoded as `"12"`. This could hide a missing value. To keep that result, convert the value first: `iconv.encode(String(value || ""), "utf8")`.
+
 ### 🚀 Improvements
 
 - Introduce backend abstraction layer to support to Uint8Array buffer implementation - by [@ashtuchkin](https://github.com/ashtuchkin)

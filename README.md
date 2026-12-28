@@ -21,9 +21,10 @@
 npm install iconv-lite
 ```
 
-This package uses ES modules and requires Node.js 22 or later. CommonJS callers
-can use `const { default: iconv } = await import('iconv-lite')` inside an async
-function. Encoding and decoding are synchronous once the module has loaded.
+This package uses ES modules and requires Node.js 22 or later. In CommonJS, use
+`const iconv = require('iconv-lite').default` from Node.js 22.12, or
+`const { default: iconv } = await import('iconv-lite')` inside an async function
+in earlier versions. Encoding and decoding are synchronous once the module has loaded.
 
 ```javascript
 import iconv from 'iconv-lite';
@@ -74,6 +75,7 @@ See [Browsers and bundles](./docs/browsers-and-bundles.md#smaller-bundles) for c
 
 ## Documentation
 
+- [Migration](./docs/migration.md): moving from 0.7 to 1.0.
 - [Working with encodings](./docs/working-with-encodings.md): bytes, strings and common mistakes.
 - [Options](./docs/options.md): replacement characters, `fatal` decoding and BOM handling.
 - [Streaming](./docs/streaming.md): Node streams and Web Streams.
