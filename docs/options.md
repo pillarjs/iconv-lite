@@ -14,6 +14,26 @@ iconv.encode('Hello 世界', 'windows-1252', { defaultCharByte: 0x21 }); // "Hel
 
 Single-byte encoders emit one byte per unrepresentable code point: `iconv.encode('🙂', 'windows-1252')` returns one `0x3F`. ISO-2022-JP accepts only ASCII bytes other than ESC, SO and SI.
 
+### `encodeLegacyChars`
+
+The [Encoding Standard](https://encoding.spec.whatwg.org/) decodes some characters that it never encodes, so text read from a file may not survive saving it again. Pass `encodeLegacyChars: true` to write these characters too, for example in an editor. The default is `false`.
+
+```js
+const text = iconv.decode(Buffer.from('8859', 'hex'), 'big5'); // "À"
+
+iconv.encode(text, 'big5'); // Byte 3F ("?")
+iconv.encode(text, 'big5', { encodeLegacyChars: true }); // Bytes 88 59
+```
+
+| Encoding | Characters it adds |
+| --- | --- |
+| Big5 | Hong Kong characters (HKSCS) with a lead byte below `A1` |
+| EUC-JP | JIS X 0212, in three bytes |
+| GBK | The rest of Unicode, such as emoji, in the four-byte codes of GB18030 |
+| Shift_JIS | Private use characters, U+E000–U+E757 |
+
+The text survives, but its bytes can change: a character with several codes always encodes to the same one. Other encodings ignore the option. Browsers read these codes but never write them, and older programs may not read them. Use the option to save files, not to send text to others.
+
 ### `invalidCharHandler(char, index)`
 
 Runs when encoding would replace a character. `index` counts code points in the input of the current write. ISO-2022-JP passes `"\uFFFD"` for SO, SI and ESC, as the Encoding Standard does. Its result decides what happens:

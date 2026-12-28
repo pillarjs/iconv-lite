@@ -28,10 +28,12 @@ interface DBCSOptions {
   gb18030EncoderTable?: Record<number, number | null>
   encodeSkipVals?: (number | { from: number, to: number })[]
   encodeAdd?: Record<string, number>
+  /** Also encode to the `encodeSkipVals` and `gb18030Decode` codes, for characters without another one. */
+  encodeLegacyChars?: boolean
 }
 
 /** A double-byte encoding: a mapping table and the options that adjust it. */
-export interface DBCSDefinition extends Omit<DBCSOptions, "encodingName"> { type: "_dbcs" }
+export interface DBCSDefinition extends Omit<DBCSOptions, "encodingName" | "encodeLegacyChars"> { type: "_dbcs" }
 
 const UNASSIGNED = -1
 const GB18030_CODE = -2
@@ -79,8 +81,12 @@ class DBCSCodec {
   declare _seqFirstChars: number[]
   declare _vlqRunNode: number[] | undefined
   declare _vlqRunBlockAddr: number | undefined
+  #options: DBCSOptions
+  /** The codec for `encodeLegacyChars`, built on first use: its tables take as much memory as this one's. */
+  #legacyCodec: DBCSCodec | undefined
 
   constructor (codecOptions: DBCSOptions, iconv: WebIconv) {
+    this.#options = codecOptions
     this.encodingName = codecOptions.encodingName
     if (!codecOptions.table) { throw new Error("Encoding '" + this.encodingName + "' has no data.") }
 
@@ -118,11 +124,12 @@ class DBCSCodec {
       for (let lead = from; lead <= to; lead++) this._getDecodeTrieNode(lead << 8)
     }
 
-    // GBK uses GB18030 decoding without enabling its algorithmic encoder.
+    // GBK uses GB18030 decoding, but its algorithmic encoder only with `encodeLegacyChars`.
     this.gb18030TableMin = Infinity
     this.gb18030TableMax = -Infinity
-    if (typeof codecOptions.gb18030 === "function") {
-      this.gb18030 = codecOptions.gb18030()
+    const gb18030Ranges = codecOptions.gb18030 ?? (codecOptions.encodeLegacyChars ? codecOptions.gb18030Decode : undefined)
+    if (typeof gb18030Ranges === "function") {
+      this.gb18030 = gb18030Ranges()
       this.gb18030EncoderTable = codecOptions.gb18030EncoderTable
       for (const code in this.gb18030EncoderTable) {
         this.gb18030TableMin = Math.min(this.gb18030TableMin, Number(code))
@@ -192,7 +199,8 @@ class DBCSCodec {
     if (codecOptions.encodeSkipVals) {
       for (let i = 0; i < codecOptions.encodeSkipVals.length; i++) {
         const val = codecOptions.encodeSkipVals[i]
-        if (typeof val === "number") { skipEncodeChars[val] = true } else {
+        // A four-byte code, which _addLegacyChars() can't look up, is only skipped by default.
+        if (typeof val === "number") { skipEncodeChars[val] = val <= 0xFFFF || !codecOptions.encodeLegacyChars } else {
           for (let j = val.from; j <= val.to; j++) { skipEncodeChars[j] = true }
         }
       }
@@ -210,6 +218,7 @@ class DBCSCodec {
         if (Object.prototype.hasOwnProperty.call(codecOptions.encodeAdd, uChar)) { this._setEncodeChar(uChar.charCodeAt(0), codecOptions.encodeAdd[uChar]) }
       }
     }
+    if (codecOptions.encodeLegacyChars) this._addLegacyChars(skipEncodeChars)
     this._setSequenceFallbacks()
     // Custom tables may remap ASCII or use it as a sequence prefix.
     this.asciiCompatible = true
@@ -239,12 +248,19 @@ class DBCSCodec {
 
   createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>): EncoderStream<Bytes> {
     const defaultCharByte = getDefaultCharByte(options)
+    const codec = options?.encodeLegacyChars && this.#options.encodeSkipVals ? this.#getLegacyCodec(iconv as unknown as WebIconv) : this
     return typeof options?.invalidCharHandler === "function"
-      ? new DBCSHandlerEncoder(this, iconv.backend, options.invalidCharHandler, defaultCharByte)
-      : new DBCSEncoder(this, iconv.backend, defaultCharByte)
+      ? new DBCSHandlerEncoder(codec, iconv.backend, options.invalidCharHandler, defaultCharByte)
+      : new DBCSEncoder(codec, iconv.backend, defaultCharByte)
   }
 
   createDecoder (options: DecodeOptions | undefined, iconv: WebIconv): DecoderStream { return new DBCSDecoder(this, iconv.backend, options) }
+
+  #getLegacyCodec (iconv: WebIconv) {
+    // Naming the class inside itself stops minifiers from dropping it from bundles that don't use it.
+    const Codec = this.constructor as typeof DBCSCodec
+    return (this.#legacyCodec ??= new Codec({ ...this.#options, encodeLegacyChars: true }, iconv))
+  }
 
   // Decoder helpers
   _getDecodeTrieNode (addr: number) {
@@ -387,18 +403,34 @@ class DBCSCodec {
     else node[uCode] = dbcsCode
   }
 
+  // The code of a character on its own, even if it also starts a sequence.
+  _ownCode (uCode: number) {
+    const code = this.encodeTable[uCode >> 8]?.[uCode & 0xFF] ?? UNASSIGNED
+    if (code > SEQ_START) return code
+    const def = this.encodeTableSeq[SEQ_START - code][DEF_CHAR]
+    return typeof def === "number" ? def : UNASSIGNED
+  }
+
+  // Encodes the characters whose only code is a skipped double-byte one.
+  _addLegacyChars (skipEncodeChars: Record<number, boolean>) {
+    for (const key in skipEncodeChars) {
+      const code = Number(key)
+      const value = skipEncodeChars[key] ? this.decodeTables[NODE_START - this.decodeTables[0][code >> 8]]?.[code & 0xFF] : undefined
+      if (value === undefined) continue
+      if (value >= 0) {
+        if (this._ownCode(value) === UNASSIGNED) this._setEncodeChar(value, code)
+      } else if (value <= SEQ_START && value > NODE_START) {
+        this._setEncodeSequence(this.decodeTableSeq[SEQ_START - value], code)
+      }
+    }
+  }
+
   // Gives every sequence node a DEF_CHAR, so an encoder can write a prefix that breaks off.
   _setSequenceFallbacks () {
-    const ownCode = (uCode: number) => {
-      const code = this.encodeTable[uCode >> 8]?.[uCode & 0xFF] ?? UNASSIGNED
-      if (code > SEQ_START) return code
-      const def = this.encodeTableSeq[SEQ_START - code][DEF_CHAR]
-      return typeof def === "number" ? def : UNASSIGNED
-    }
     this.maxSeqLength = 0
     const visit = (node: EncodeSequence, prefix: number[]) => {
       this.maxSeqLength = Math.max(this.maxSeqLength, prefix.length + 1)
-      node[DEF_CHAR] ??= prefix.map(ownCode)
+      node[DEF_CHAR] ??= prefix.map(this._ownCode, this)
       for (const key of Object.keys(node)) {
         const child = node[Number(key)]
         if (key !== "-1" && typeof child === "object" && !Array.isArray(child)) visit(child, [...prefix, Number(key)])
