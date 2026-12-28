@@ -1,7 +1,8 @@
 import type { EncodeOptions, DecodeOptions, EncoderStream, DecoderStream, Encoding } from "./iconv.js"
 import type { Codec, EncodingDefinitions } from "./encoding-registry.js"
 import Converter from "./conversion.js"
-import backend from "../backends/web.js"
+// The Node or Web backend, chosen by "imports" in package.json.
+import backend from "#backend"
 
 /** The conversion API of one encoding, from `iconv-lite/codecs`. */
 export interface NamedCodec extends Pick<Converter<Uint8Array, []>, keyof CodecMethods> {}

@@ -23,6 +23,8 @@ const encoded = codecs.windows1252.encode('Olá', { defaultCharByte: 0x3F });
 const stream = codecs.shiftjis.decodeWebStream();
 ```
 
-Each codec has `encode()`, `decode()`, `getEncoder()`, `getDecoder()`, `encodeWebStream()` and `decodeWebStream()`, with the same [options](./options.md) as the label-based functions. They use the Web backend and return `Uint8Array`, also in Node.js.
+Each codec has `encode()`, `decode()`, `getEncoder()`, `getDecoder()`, `encodeWebStream()` and `decodeWebStream()`, with the same [options](./options.md) as the label-based functions. They return `Buffer` in Node.js and `Uint8Array` elsewhere, as `iconv-lite` does. TypeScript declares `Uint8Array` for both.
+
+This entry point needs a bundler or Node.js to choose the backend. In native browser modules without a bundler, use `iconv-lite/web`.
 
 Codecs are named by their WHATWG name without punctuation, such as `utf8`, `utf16le`, `shiftjis`, `euckr`, `big5`, `iso88592` and `xmaccyrillic`, and by their iconv-lite name otherwise, such as `cp437` and `utf7`. Aliases are not exported: `latin1` and `ascii` are `windows1252` on the web.

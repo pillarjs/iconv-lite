@@ -76,12 +76,15 @@ describe("ES module entry points", function () {
     assert(webDecodeStream("utf8") instanceof TransformStream)
   })
 
-  it("exports a codec for each encoding", function () {
-    execFileSync(process.execPath, ["--input-type=module", "-e", `
+  it.each([
+    ["Node", [], "Buffer"],
+    ["Web", ["--conditions=browser"], "Uint8Array"]
+  ])("exports a codec for each encoding, on the %s backend", function (_, conditions, type) {
+    execFileSync(process.execPath, [...conditions, "--input-type=module", "-e", `
       import assert from "node:assert/strict"
       import * as codecs from "iconv-lite/codecs"
       assert.equal("decode" in codecs, false)
-      assert.equal(codecs.utf8.encode("hello").constructor, Uint8Array)
+      assert.equal(codecs.utf8.encode("hello").constructor, ${type})
       assert.equal(codecs.gbk.decode(codecs.gbk.encode("中文")), "中文")
     `], { cwd: fileURLToPath(new URL("..", import.meta.url)), stdio: "pipe" })
   })

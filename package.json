@@ -102,6 +102,13 @@
         },
         "./package.json": "./package.json"
     },
+    "imports": {
+        "#backend": {
+            "browser": "./dist/backends/web.js",
+            "node": "./dist/backends/node.js",
+            "default": "./dist/backends/web.js"
+        }
+    },
     "allowScripts": {
         "iconv": true
     }

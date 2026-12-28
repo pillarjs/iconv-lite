@@ -1,7 +1,9 @@
 import { expect } from "vitest"
 import * as codecs from "iconv-lite/codecs"
-import web from "iconv-lite/web"
+import utils from "./helpers/utils.js"
 import getEncodings from "../encodings/index.js"
+
+const iconv = utils.requireIconv()
 
 // WHATWG names of codecs whose registry key differs.
 const keys: Record<string, string> = { big5: "big5hkscs", euckr: "cp949", ibm866: "cp866", koi8u: "koi8ru" }
@@ -16,15 +18,15 @@ describe("iconv-lite/codecs", function () {
     expect(named.map(([name]) => keys[name] ?? name).sort()).toStrictEqual(expected.sort())
   })
 
-  it("converts like the registered label on the Web backend", function () {
+  it("converts like the registered label on the same backend", function () {
     for (const [name, codec] of named) {
       const label = keys[name] ?? name
       const text = name === "hex" || name === "base64" ? "abcd" : sample
       const bytes = codec.encode(text)
-      expect(bytes.constructor, name).toBe(Uint8Array)
-      expect(bytes, name).toStrictEqual(web.encode(text, label))
-      expect(codec.decode(allBytes), name).toBe(web.decode(allBytes, label))
-      expect(codec.decode(bytes, { stripBOM: false }), name).toBe(web.decode(bytes, label, { stripBOM: false }))
+      expect(bytes.constructor, name).toBe(utils.BytesType)
+      expect(bytes, name).toStrictEqual(iconv.encode(text, label))
+      expect(codec.decode(allBytes), name).toBe(iconv.decode(allBytes, label))
+      expect(codec.decode(bytes, { stripBOM: false }), name).toBe(iconv.decode(bytes, label, { stripBOM: false }))
     }
   })
 
@@ -45,10 +47,10 @@ describe("iconv-lite/codecs", function () {
   })
 
   it("passes options through", function () {
-    expect(codecs.windows1252.encode("a中", { defaultCharByte: 0x2A })).toStrictEqual(Uint8Array.of(0x61, 0x2A))
+    expect(codecs.windows1252.encode("a中", { defaultCharByte: 0x2A })).toStrictEqual(utils.bytes("61 2a"))
     expect(codecs.windows1252.encode("a中", { invalidCharHandler: () => true })).toBeNull()
     expect(() => codecs.utf8.decode(Uint8Array.of(0xFF), { fatal: true })).toThrow(TypeError)
-    expect(codecs.utf16le.encode("a", { addBOM: true })).toStrictEqual(Uint8Array.of(0xFF, 0xFE, 0x61, 0x00))
+    expect(codecs.utf16le.encode("a", { addBOM: true })).toStrictEqual(utils.bytes("ff fe 61 00"))
     expect(codecs.utf16.decode(Uint8Array.of(0x00, 0x61), { defaultEncoding: "utf-16be" })).toBe("a")
   })
 

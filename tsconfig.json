@@ -17,6 +17,9 @@
       ],
       "iconv-lite/codecs": [
         "./lib/index-codecs.ts"
+      ],
+      "#backend": [
+        "./backends/web.ts"
       ]
     },
     "types": [
