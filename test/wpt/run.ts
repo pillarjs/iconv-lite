@@ -1,12 +1,11 @@
-// Runs the vendored Web Platform Tests (test/wpt/encoding/*.any.js) against
+// Runs the Web Platform Tests (test/external/wpt/encoding) against
 // iconv-lite using wpt-runner (jsdom) with the TextDecoder/TextEncoder shim from
-// ./shim.ts. The WPT files are unmodified upstream copies (see ./README.md).
+// ./shim.ts. The WPT files are unmodified; ./checkout.ts fetches them (see ./README.md).
 //
-//   npm run test:wpt                  # run all vendored encoding/*.any.js
+//   npm run test:wpt                  # run all supported tests
 //   node test/wpt/run.ts textdecoder-fatal   # filter by filename substring
 //   node test/wpt/run.ts "" --strict         # exit non-zero on any failure
 
-import path from "path"
 import wptRunner from "wpt-runner"
 import setup from "./shim.ts"
 import { WINDOW_TESTS, isWindowTest, runWindowTest } from "./run-window.ts"
@@ -14,12 +13,11 @@ import { runDecodeCompare } from "./decode-compare.ts"
 import { isRealmTest, runRealmTests } from "./run-realm.ts"
 import { runCrashTests } from "./run-crash.ts"
 import { runPageTests } from "./run-pages.ts"
+import { upstream, isUnsupportedTest } from "./corpus.ts"
 
 const args = process.argv.slice(2)
 const strict = args.includes("--strict")
 const target = args.find((a) => !a.startsWith("--")) || ""
-
-const wptRoot = path.join(import.meta.dirname, "upstream")
 
 // vm-based window tests (Node.js-style runner) that jsdom can't run.
 let extraFailures = 0
@@ -63,10 +61,10 @@ for (const r of await runPageTests(target)) {
 //
 // TODO: the non-TextDecoder variants (?XMLHttpRequest, ?document) need the official
 // WPT python server. Running those (e.g. via `wpt serve`) is future work to extend coverage.
-wptRunner(wptRoot, {
+wptRunner(upstream, {
   rootURL: "/",
   setup,
-  filter: (testPath) => /\.any\.html$/.test(testPath) && !isWindowTest(testPath) && !isRealmTest(testPath) && testPath.includes(target)
+  filter: (testPath) => /\.any\.html$/.test(testPath) && !isWindowTest(testPath) && !isRealmTest(testPath) && !isUnsupportedTest(testPath) && testPath.includes(target)
 })
   .then((failures) => {
     console.log(`\n=== ${failures + extraFailures} failing WPT test(s) against iconv-lite ===`)

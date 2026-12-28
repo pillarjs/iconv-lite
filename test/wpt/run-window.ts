@@ -10,8 +10,7 @@ import vm from "vm"
 import fs from "fs"
 import path from "path"
 import setup from "./shim.ts"
-
-const upstream = path.join(import.meta.dirname, "upstream")
+import { upstream } from "./corpus.ts"
 
 // Which window tests to run, and the variant to pin (skips browser-only variants).
 const WINDOW_TESTS = [

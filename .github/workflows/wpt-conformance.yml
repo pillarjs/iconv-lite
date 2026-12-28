@@ -3,7 +3,7 @@ name: WPT conformance
 on:
   workflow_dispatch:
   schedule:
-    - cron: '0 6 * * 1' # Weekly, Monday 06:00 UTC (after the WPT update job)
+    - cron: '0 6 * * 1' # Weekly, Monday 06:00 UTC (after the index update job)
   push:
     branches:
       - master
@@ -12,6 +12,7 @@ on:
       - 'backends/**'
       - 'encodings/**'
       - 'test/wpt/**'
+      - 'test/external/wpt'
       - '.github/workflows/wpt-conformance.yml'
 
 permissions:
@@ -43,6 +44,9 @@ jobs:
 
       - name: Install dependencies
         run: npm install --include=dev
+
+      - name: Check out the Web Platform Tests
+        run: node test/wpt/checkout.ts
 
       - name: Generate conformance report
         env:

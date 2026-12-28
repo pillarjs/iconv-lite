@@ -8,8 +8,7 @@ import path from "node:path"
 import vm from "node:vm"
 import { resolveObjectURL } from "node:buffer"
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads"
-
-const upstream = path.join(import.meta.dirname, "upstream")
+import { upstream } from "./corpus.ts"
 
 const CRASH_TESTS = [
   "encoding/streams/crashtests/from-cross-realm.html",

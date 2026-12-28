@@ -6,7 +6,7 @@ import { pathToFileURL } from "node:url"
 // tables and the Shift_JIS EUDC decoder range (spec byte arithmetic) and asserts
 //   new TextDecoder(enc).decode(bytes) === String.fromCodePoint(codePoint)
 // against the iconv-lite-backed shim. gbk/gb18030 are already covered by the
-// vendored `*-decoder.any.js` tests.
+// `*-decoder.any.js` tests.
 
 import installShim from "./shim.ts"
 import indexes from "./data/whatwg-multibyte-indexes.json" with { type: "json" }

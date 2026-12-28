@@ -153,7 +153,7 @@ Generated; never edit by hand. Change the generator and re-run it:
 - `lib/index-codecs.ts`, from `generation/gen-codecs.ts`, after any change to the built-in registry.
 - `test/tables/sbcs-data.json`, from `generation/gen-sbcs-test.ts`.
 - `test/wpt/data/**`, from `test/wpt/gen-indexes.ts`.
-- `test/wpt/upstream/**`, vendored from WPT by `test/wpt/update.ts`; the revision is in `test/wpt/UPSTREAM_COMMIT`. Keep it byte-identical to upstream (`.gitattributes` forces LF).
+- `test/external/wpt`, a git submodule of WPT: this repository only pins its commit, which Dependabot updates. Check it out with `node test/wpt/checkout.ts`.
 - `dist/` and `coverage/`, build output.
 
 These files are large: never read one whole. Search for the symbol, then read that range.

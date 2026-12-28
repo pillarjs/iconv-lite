@@ -45,6 +45,6 @@
   "exclude": [
     "node_modules",
     "dist",
-    "test/wpt/upstream"
+    "test/external"
   ]
 }
