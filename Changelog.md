@@ -1,5 +1,11 @@
 ## Unreleased
 
+### 🚀 Improvements
+
+* Mark the API that 1.0 removes as deprecated in the TypeScript definitions
+
+    Editors now flag `toEncoding`, `fromEncoding`, `enableStreamingAPI`, `_canonicalizeEncoding`, `defaultCharUnicode`, `defaultCharSingleByte` and `skipDecodeWarning`, and show what to use instead. Everything still works in 0.x, with no new warnings at runtime. See the [migration guide](https://github.com/pillarjs/iconv-lite/blob/master/docs/migration.md).
+
 ### 🐞 Bug fixes
 
 * Fix lost characters when a multibyte sequence is split across chunks

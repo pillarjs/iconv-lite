@@ -59,10 +59,16 @@ declare namespace iconv {
   /** Checks if a given encoding is supported by `iconv-lite`. */
   export function encodingExists (encoding: string): encoding is Encoding
 
-  /** Legacy alias for {@link iconv.encode}. */
+  /**
+   * Legacy alias for {@link iconv.encode}.
+   * @deprecated Use {@link iconv.encode}. Removed in 1.0.
+   */
   export const toEncoding: typeof iconv.encode
 
-  /** Legacy alias for {@link iconv.decode}. */
+  /**
+   * Legacy alias for {@link iconv.decode}.
+   * @deprecated Use {@link iconv.decode}. Removed in 1.0.
+   */
   export const fromEncoding: typeof iconv.decode
 
   /** Creates a stream that decodes binary data from a given `encoding` into strings. */
@@ -77,6 +83,7 @@ declare namespace iconv {
    * require('stream')
    * ```
    * @example iconv.enableStreamingAPI(require('stream'));
+   * @deprecated Removed in 1.0. Node.js doesn't need this call, and browsers use `decodeWebStream()` and `encodeWebStream()` there.
    */
   export function enableStreamingAPI (stream_module: { Transform: typeof Stream.Transform }): void
 
@@ -92,7 +99,10 @@ declare namespace iconv {
    */
   export function getCodec (encoding: Encoding): Codec
 
-  /** Strips all non-alphanumeric characters and appended year from `encoding`. */
+  /**
+   * Strips all non-alphanumeric characters and appended year from `encoding`.
+   * @deprecated Internal. Removed in 1.0.
+   */
   export function _canonicalizeEncoding (encoding: Encoding): string
 
   /** A cache of all loaded encoding definitions. */
@@ -108,15 +118,22 @@ declare namespace iconv {
   /** A cache of initialized codec objects. */
   export let _codecDataCache: Record<string, Codec>
 
-  /** The character used for untranslatable `Unicode` characters. @default "�" */
+  /**
+   * The character used for untranslatable `Unicode` characters. @default "�"
+   * @deprecated Has no effect in 1.0, which takes a `defaultCharUnicode` option in `decode()` instead.
+   */
   export let defaultCharUnicode: string
 
-  /** The character used for untranslatable `single-byte` characters. @default "?" */
+  /**
+   * The character used for untranslatable `single-byte` characters. @default "?"
+   * @deprecated Has no effect in 1.0, which takes a `defaultCharByte` option in `encode()` instead.
+   */
   export let defaultCharSingleByte: string
 
   /**
    * Skip deprecation warning when strings are used instead of Buffers during decoding.
    * Note: {@link iconv.decode} converts the string to Buffer regardless.
+   * @deprecated Pass a `Buffer` or `Uint8Array` to {@link iconv.decode}. In 1.0, strings throw a `TypeError`.
    */
   export let skipDecodeWarning: boolean
 
