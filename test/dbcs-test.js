@@ -1,7 +1,9 @@
 var fs      = require('fs'),
     assert  = require('assert'),
-    iconv   = require(__dirname+'/../'),
-    Iconv   = require('iconv').Iconv;
+    iconv   = require(__dirname+'/../');
+
+// iconv is a native module that old Node versions can't build.
+try { var Iconv = require('iconv').Iconv; } catch (e) {}
 
 
 // Make all valid input combinations for a given encoding and call fn with it.
@@ -157,6 +159,7 @@ describe("Full DBCS encoding tests", function() {
         if (iconv.encodings[enc].type === '_dbcs') (function(enc) {
             // Create tests for this encoding.
             it("Decode DBCS encoding '" + enc + "'", function() {
+                if (!Iconv) this.skip();
                 var iconvChgs = iconvChanges[enc] || {};
                 var iconvCannotDecodeChars = iconvCannotDecode[enc] || {};
                 var converter = new Iconv(aliases[enc] || enc, "utf-8");
@@ -199,6 +202,7 @@ describe("Full DBCS encoding tests", function() {
             });
 
             it("Encode DBCS encoding '" + enc + "'", function() {
+                if (!Iconv) this.skip();
                 var iconvChgs = iconvChanges[enc] || {};
                 var iconvCannotDecodeChars = iconvCannotDecode[enc] || {};
                 var converter = new Iconv("utf-8", aliases[enc] || enc);

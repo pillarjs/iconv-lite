@@ -1,7 +1,9 @@
 var assert = require('assert'),
     unorm = require('unorm'),
-    iconv = require(__dirname+'/../'),
-    Iconv = require('iconv').Iconv;
+    iconv = require(__dirname+'/../');
+
+// iconv is a native module that old Node versions can't build.
+try { var Iconv = require('iconv').Iconv; } catch (e) {}
 
 function convertWithDefault(converter, buf, def) {
     var res = converter.convert(buf);
