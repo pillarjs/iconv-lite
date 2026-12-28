@@ -9,7 +9,7 @@
         "generate:codecs": "node gen-codecs.ts"
     },
     "devDependencies": {
-        "iconv": "^2.3.5"
+        "iconv": "^3.0.1"
     },
     "type": "module"
 }
