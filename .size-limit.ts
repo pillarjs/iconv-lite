@@ -4,7 +4,7 @@ export default [
   {
     name: "Web bundle (Brotli)",
     path: "dist/lib/index-web.js",
-    limit: "86 kB"
+    limit: "85.7 kB"
   },
   {
     name: "Node bundle (Brotli)",
@@ -56,6 +56,6 @@ export default [
     path: "dist/**/*",
     rolldown: false,
     brotli: false,
-    limit: "438.2 kB"
+    limit: "438.3 kB"
   }
 ] satisfies SizeLimitConfig
