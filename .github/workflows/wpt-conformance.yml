@@ -30,8 +30,10 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        node: [22, 26] # the oldest supported version and the latest LTS
+        node: [22, 26, 27] # the oldest supported version, the latest LTS and the next major, an alpha until its first stable release
         backend: [node, web]
+    # A broken Node.js alpha must not stop the report of the other versions.
+    continue-on-error: ${{ matrix.node == 27 }}
     steps:
       - uses: actions/checkout@v7
         with:
@@ -41,6 +43,7 @@ jobs:
         uses: actions/setup-node@v7
         with:
           node-version: ${{ matrix.node }}
+          allow-alpha: true
 
       - name: Install dependencies
         run: npm install --include=dev
@@ -79,7 +82,7 @@ jobs:
             echo '<!-- wpt-conformance-report -->'
             echo '## WPT encoding conformance — iconv-lite'
             echo ''
-            echo 'Upstream [web-platform-tests `encoding/`](https://github.com/web-platform-tests/wpt/tree/master/encoding) run unmodified against iconv-lite (via a `TextDecoder`/`TextEncoder` shim), across Node LTS versions and both backends (`node` and `web`). Failures are real gaps vs the WHATWG Encoding Standard.'
+            echo 'Upstream [web-platform-tests `encoding/`](https://github.com/web-platform-tests/wpt/tree/master/encoding) run unmodified against iconv-lite (via a `TextDecoder`/`TextEncoder` shim), across Node versions and both backends (`node` and `web`). Failures are real gaps vs the WHATWG Encoding Standard.'
             echo ''
             cat $(ls -v section-*.md)
             echo ''
