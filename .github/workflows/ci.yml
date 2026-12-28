@@ -1,0 +1,78 @@
+name: ci
+
+on:
+  push:
+    branches:
+      - v0.4.x
+  pull_request:
+    branches:
+      - v0.4.x
+
+permissions:
+  contents: read
+
+# Cancel the previous run of the same pull request or branch
+concurrency:
+  group: "${{ github.workflow }} ✨ ${{ github.event.pull_request.head.label || github.head_ref || github.ref }}"
+  cancel-in-progress: true
+
+jobs:
+  test:
+    name: Node ${{ matrix.node-version }} on ${{ matrix.os }}
+    strategy:
+      fail-fast: false
+      matrix:
+        os: [ubuntu-latest, windows-2022]
+        node-version: ["0.10", "0.12", "4", "6", "8", "10", "12", "14", "16", "18", "20", "22", "24"]
+        include:
+          # On Windows, setup-node doesn't install npm for these versions
+          - node-version: "0.10"
+            npm-version: "npm@2.15.1"
+          - node-version: "0.12"
+            npm-version: "npm@2.15.11"
+    runs-on: ${{ matrix.os }}
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: ${{ matrix.node-version }}
+
+      - name: Install npm
+        if: ${{ matrix.npm-version != '' }}
+        run: npm install -g ${{ matrix.npm-version }}
+
+      # Leaves the native iconv module unbuilt: old Node versions can't compile it, and its tests are skipped
+      - name: Install dependencies
+        run: npm install --ignore-scripts
+
+      - name: Run tests
+        run: npm test
+
+  iconv:
+    name: Compare with native iconv
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with:
+          persist-credentials: false
+
+      - name: Setup Node.js
+        uses: actions/setup-node@820762786026740c76f36085b0efc47a31fe5020 # v7.0.0
+        with:
+          node-version: "24"
+
+      - name: Install dependencies
+        run: npm install --ignore-scripts
+
+      # The tests skip the comparison when iconv is missing, so fail here if it didn't build
+      - name: Build iconv
+        run: |
+          npm rebuild iconv
+          node -e "require('iconv')"
+
+      - name: Run tests
+        run: npm test

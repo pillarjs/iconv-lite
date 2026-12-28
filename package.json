@@ -37,7 +37,7 @@
         "errto": "*",
         "async": "*",
         "istanbul": "*",
-        "semver": "*",
+        "semver": "^6.3.0",
         "iconv": "*"
     },
     "dependencies": {
