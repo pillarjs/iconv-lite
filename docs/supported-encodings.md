@@ -42,6 +42,8 @@ So `iconv.decode(Uint8Array.of(0x80), 'ascii')` returns `€`, unlike Node.js `B
 
 Labels reject non-ASCII characters; surrounding ASCII whitespace and letter case are accepted. Numeric code pages and lenient separator matching are iconv-lite extensions, not `TextDecoder` labels.
 
+All the [labels of the Encoding Standard](https://encoding.spec.whatwg.org/#names-and-labels) work, except those of its `replacement` encoding: `replacement`, `iso-2022-kr`, `csiso2022kr`, `iso-2022-cn`, `iso-2022-cn-ext` and `hz-gb-2312`. The standard blocks these encodings for security, so they throw a `RangeError`, as in `TextDecoder`.
+
 ## Numeric code pages
 
 Numeric labels keep their explicit encodings, as the number or with a `cp` prefix:
