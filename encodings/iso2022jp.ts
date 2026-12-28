@@ -9,7 +9,7 @@ import { getDefaultCharUnicode, replaceDecodeErrors, asciiPrefixLength, getUnits
  * A stateful 7-bit encoding: escape sequences switch between character sets.
  *  - ESC ( B  ASCII
  *  - ESC ( J  JIS X 0201 Roman (ASCII with 0x5C = U+00A5 and 0x7E = U+203E)
- *  - ESC ( I  JIS X 0201 Katakana (halfwidth; decoded only, as in WHATWG)
+ *  - ESC ( I  JIS X 0201 Katakana (halfwidth; encoded only with `encodeLegacyChars`)
  *  - ESC $ @  JIS X 0208-1978 and ESC $ B  JIS X 0208-1983 (both decoded with the same table)
  *
  * JIS X 0208 is the 94x94 plane EUC-JP stores at (0xA1-0xFE)x2, so its tables are derived from the
@@ -20,7 +20,7 @@ import { getDefaultCharUnicode, replaceDecodeErrors, asciiPrefixLength, getUnits
 
 const ESC = 0x1b
 
-// Decoder states (WHATWG "ISO-2022-JP decoder state"). Encoder states reuse ASCII, ROMAN and LEAD
+// Decoder states (WHATWG "ISO-2022-JP decoder state"). Encoder states reuse ASCII, ROMAN, KATAKANA and LEAD
 // (the latter standing for the WHATWG "jis0208" encoder state).
 const ASCII = 0
 const ROMAN = 1
@@ -86,6 +86,7 @@ class Iso2022JpEncoder<Bytes extends Uint8Array> {
   declare state: number
   declare leadSurrogate: number
   #defaultByte: number
+  #legacy: boolean
 
   constructor (codec: Iso2022JpCodec, backend: Backend<Bytes>, options: EncodeOptions | undefined) {
     this.encodeTable = codec.encodeTable
@@ -95,6 +96,7 @@ class Iso2022JpEncoder<Bytes extends Uint8Array> {
       throw new TypeError("ISO-2022-JP defaultCharByte must be an ASCII byte other than ESC, SO or SI")
     }
     this.#defaultByte = defaultByte
+    this.#legacy = !!options?.encodeLegacyChars
     this.state = ASCII
     this.leadSurrogate = -1
   }
@@ -109,7 +111,7 @@ class Iso2022JpEncoder<Bytes extends Uint8Array> {
       out[pos++] = 0x42 // B
     } else {
       out[pos++] = 0x28 // (
-      out[pos++] = state === ROMAN ? 0x4a /* J */ : 0x42 /* B */
+      out[pos++] = state === ROMAN ? 0x4a /* J */ : state === KATAKANA ? 0x49 /* I */ : 0x42 /* B */
     }
     this.state = state
     return pos
@@ -140,9 +142,7 @@ class Iso2022JpEncoder<Bytes extends Uint8Array> {
       return pos
     }
 
-    code = remapCodePoint(code)
-
-    const pointer = this.encodeTable[code] - 1
+    const pointer = this.encodeTable[remapCodePoint(code)] - 1
     if (pointer < 0) { return this._unmappable(out, pos) }
     if (this.state !== LEAD) { pos = this._shift(out, pos, LEAD) }
     out[pos++] = 0x21 + ((pointer / 94) | 0)
@@ -153,6 +153,7 @@ class Iso2022JpEncoder<Bytes extends Uint8Array> {
   write (str: string) {
     // Worst case per char: a 3-byte escape + 2 bytes; plus a pending surrogate from the last write.
     const out = new Uint8Array(str.length * 5 + 4)
+    const legacy = this.#legacy
     let pos = 0
 
     for (let index = 0; index < str.length; index++) {
@@ -165,6 +166,13 @@ class Iso2022JpEncoder<Bytes extends Uint8Array> {
       }
       if (code >= 0xd800 && code <= 0xdbff) {
         this.leadSurrogate = code
+        continue
+      }
+
+      // Kept out of _encodeChar(), which must stay small enough for V8 to inline.
+      if (legacy && code >= 0xff61 && code <= 0xff9f) {
+        if (this.state !== KATAKANA) { pos = this._shift(out, pos, KATAKANA) }
+        out[pos++] = code - 0xff40 // U+FF61 is 0x21.
         continue
       }
 

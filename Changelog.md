@@ -2,7 +2,7 @@
 
 ### 🚀 Improvements
 
-- Add the `encodeLegacyChars` option to `encode()`, `getEncoder()` and encoder streams, for editors and other programs that write back the text they read. The Encoding Standard decodes some characters of Big5, EUC-JP, GBK and Shift_JIS that it never encodes, so `À` read from a Big5 file (`88 59`) was saved as `?`. With the option, these characters keep an encoding. The default doesn't change.
+- Add the `encodeLegacyChars` option to `encode()`, `getEncoder()` and encoder streams, for editors and other programs that write back the text they read. The Encoding Standard decodes some characters of Big5, EUC-JP, GBK and Shift_JIS that it never encodes, so `À` read from a Big5 file (`88 59`) was saved as `?`. With the option, these characters keep an encoding, and halfwidth katakana stay halfwidth in ISO-2022-JP. The default doesn't change.
 
 ## 1.0.0
 
