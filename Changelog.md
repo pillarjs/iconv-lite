@@ -2,6 +2,8 @@
 
 ### ⚠️ Breaking changes
 
+- Reject invalid hex and Base64 text in `encode()` and encoder streams. Corrupt input used to lose data without an error: `encode("4142zz43", "hex")` returned only `41 42`, and Base64 skipped unknown characters. Base64 now follows the WHATWG [forgiving-base64](https://infra.spec.whatwg.org/#forgiving-base64-decode) rules, like `atob()`: it still ignores ASCII whitespace, such as the line breaks of a MIME body, and may omit its padding. Hex follows [RFC 4648](https://www.rfc-editor.org/rfc/rfc4648#section-8). Any other character throws a `TypeError`, and so does incomplete input, such as an odd number of hex digits. `invalidCharHandler` now works with both encodings: for example, map `-` and `_` to `+` and `/` for base64url. Encoder streams also join hex digits split between chunks, which were lost. The check makes `encode(text, "base64")` up to about 1.3x slower on Node.js, and on the Web backend for text of a few characters. Text with line breaks takes longer on Node.js, about 17 µs instead of 7 µs for a 66 kB MIME body, but is about 13x faster on the Web backend. See [#231](https://github.com/pillarjs/iconv-lite/issues/231).
+
 - Remove `toEncoding()` and `fromEncoding()`, the original names of `encode()` and `decode()`. They were undocumented aliases of the same functions, so rename the calls: the arguments and results are the same.
 
 - Stop encoding Big5 characters to Hong Kong Supplementary Character Set (HKSCS) codes with a lead byte below `A1`, as the Encoding Standard requires. The 3,837 characters that exist only there, such as `À` (`88 59`) and the sequence `Ê̄` (`88 62`), now encode as `?` or reach `invalidCharHandler`. Browsers and other WHATWG encoders already reject them. Decoding is unchanged, and HKSCS codes with a lead byte from `A1` up, such as `FA 40` (`𠕇`), still encode.
@@ -17,6 +19,10 @@
 - Decode `utf-16` input as UTF-16LE, as the Encoding Standard requires, instead of guessing its byte order. The guess counted zero bytes, so it misread valid UTF-16LE text with characters such as `一` (U+4E00) or the ideographic space (U+3000): `　一倀` decoded to `0NP`. A UTF-16BE BOM no longer switches to UTF-16BE either: `FE FF 00 41` decoded to `A` and now decodes to `\uFFFE\u4100`, as `TextDecoder` does. For UTF-16BE, use `utf-16be` or pass `defaultEncoding: "utf-16be"`. Streams also return text from the second byte instead of waiting for 16. Input without a BOM decodes about 3–11x faster from 8 to 1,000 characters.
 
 ### 🚀 Improvements
+
+- Speed up `invalidCharHandler` in UTF-8, UTF-16, UTF-32 and `binary` about 5–9x for text with few or no invalid characters. Short UTF-32 text gains about 2x on the Web backend. Valid text between two invalid characters is now copied whole instead of character by character. `binary` text made only of invalid characters takes about 1.4x longer.
+
+- Parse longer hex and Base64 text faster on the Web backend, where `Uint8Array.fromHex()` and `Uint8Array.fromBase64()` exist. Base64 encodes about 1.7x faster at 256 characters and 7x at 65,536, and hex about 1.3x and 1.8x. A regular expression checked the text before the native methods, which already validate it.
 
 - Add `iconv-lite/codecs`, which exports one codec per built-in encoding, such as `codecs.gbk.decode(bytes)` and `codecs.utf8.encode(text)`. With Rollup, rolldown and Vite production builds, an application bundles only the codecs it imports: about 3.4 kB for UTF-8, 4.9 kB for Windows-1252 and 21 kB for GBK, instead of 85 kB for `iconv-lite/web`, minified and Brotli-compressed. These bundles leave out `iconv-lite`'s encoding registry and label cache. esbuild can't drop unused codecs, so it bundles all of them, about 300 kB minified.
 
@@ -56,9 +62,7 @@
 
 - Accept the same chunks in Web Streams as `TextDecoderStream` and `TextEncoderStream`. `decodeWebStream()` rejected an `ArrayBuffer`, `SharedArrayBuffer`, `DataView` or any view other than `Uint8Array`; it now decodes them, and a detached buffer as no bytes. `encodeWebStream()` rejected chunks that are not strings; it now encodes their string conversion, so `42` encodes as `"42"`.
 
-- Fix Base64 input with line breaks or other ignored characters, such as MIME bodies wrapped at 76 characters. `encode(text, "base64")` could drop the last bytes, and encoder streams could also corrupt every byte after a chunk boundary, because ignored characters counted towards each group of four. The output now matches `Buffer.from(text, "base64")` for complete input, and no longer depends on where line breaks fall between chunks.
-
-- Treat characters above U+00FF in hex and Base64 input as invalid on the Web backend, as recent Node.js releases such as 22.24 and 26.15 do. Their low byte was read instead, so `Ł` (U+0141) counted as `A`. Hex parsing now stops at such a character and Base64 parsing skips it. The Node backend follows the `Buffer` of the Node.js version in use.
+- Fix Base64 input with line breaks, such as MIME bodies wrapped at 76 characters. `encode(text, "base64")` could drop the last bytes, and encoder streams could also corrupt every byte after a chunk boundary, because the line breaks counted towards each group of four characters. The output no longer depends on where they fall between chunks.
 
 - Keep the text before a dangling Base64 character when decoding UTF-7 and UTF-7-IMAP. A run such as `+AGEAYgBjA-`, with one character too many, decoded to a single `�` and lost the whole run; it now decodes to `abc�`, however the input is split into chunks.
 

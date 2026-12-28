@@ -14,6 +14,16 @@ export function getDefaultCharByte (options: EncodeOptions | undefined) {
   return byte
 }
 
+const HIGH_SURROGATES = /[\uD800-\uDBFF]/g
+
+// test() with lastIndex avoids the match object that exec() allocates.
+function findInvalid (str: string, offset: number, invalid: RegExp) {
+  invalid.lastIndex = offset
+  if (!invalid.test(str)) return str.length
+  const last = invalid.lastIndex - 1
+  return last > offset && str.codePointAt(last - 1)! > 0xFFFF ? last - 1 : last
+}
+
 // State belongs to an encoder, never to a cached codec or its mapping tables.
 export class EncodingHandler {
   #callback: InvalidCharHandler
@@ -29,7 +39,8 @@ export class EncodingHandler {
 
   clear () { this.#pending = null }
 
-  * read (str: string, final = false) {
+  // With `invalid`, a global regular expression, valid runs come whole instead of one character at a time.
+  * read (str: string, final = false, invalid?: RegExp) {
     if (str.length === 0 && !final) return
     const pending = this.#pending
     this.#pending = null
@@ -37,6 +48,16 @@ export class EncodingHandler {
 
     let index = 0
     for (let offset = 0; offset < str.length;) {
+      if (invalid !== undefined) {
+        const end = findInvalid(str, offset, invalid)
+        if (end > offset) {
+          const run = str.slice(offset, end)
+          yield { char: run, index, valid: true }
+          offset = end
+          index += run.length - (run.match(HIGH_SURROGATES)?.length ?? 0)
+          continue
+        }
+      }
       const previous = pending !== null && offset === 0
       const position = previous ? pending.index : index
       const code = str.codePointAt(offset)!
@@ -45,7 +66,7 @@ export class EncodingHandler {
         this.#pending = { char, index: position }
         return
       }
-      yield { char, index: position }
+      yield { char, index: position, valid: invalid === undefined ? undefined : false }
       offset += char.length
       if (!previous || char.length === 2) index++
     }
@@ -96,26 +117,34 @@ export class EncodingBuffer<Bytes extends Uint8Array> {
 
 // Validate before delegating a write, keeping the native encoder's state unchanged
 // if the handler cancels. Original source positions never include replacement text.
+// `representable` is a test, or a faster global regular expression for the characters that are not.
 export class TextEncoderWithHandler<Bytes extends Uint8Array> {
   #encoder: EncoderStream<Bytes, false>
   #backend: Backend<Bytes>
   #handler: EncodingHandler
   #representable: (char: string) => boolean
+  #invalid: RegExp | undefined
   #fallback: string | undefined
 
-  constructor (encoder: EncoderStream<Bytes, false>, backend: Backend<Bytes>, callback: InvalidCharHandler, encoding: string, representable: (char: string) => boolean, fallback?: string) {
+  constructor (encoder: EncoderStream<Bytes, false>, backend: Backend<Bytes>, callback: InvalidCharHandler, encoding: string, representable: RegExp | ((char: string) => boolean), fallback?: string) {
     this.#encoder = encoder
     this.#backend = backend
     this.#handler = new EncodingHandler(callback, encoding)
-    this.#representable = representable
+    if (typeof representable === "function") {
+      this.#representable = representable
+    } else {
+      this.#invalid = representable
+      this.#representable = char => char.search(representable) < 0
+    }
     this.#fallback = fallback
   }
 
   #prepare (str: string, final: boolean) {
+    if (this.#invalid !== undefined && !this.#handler.hasPending && str.search(this.#invalid) < 0) return str
     const pieces = []
     try {
-      for (const { char, index } of this.#handler.read(str, final)) {
-        if (this.#representable(char)) {
+      for (const { char, index, valid } of this.#handler.read(str, final, this.#invalid)) {
+        if (valid ?? this.#representable(char)) {
           pieces.push(char)
           continue
         }
@@ -164,11 +193,5 @@ export class TextEncoderWithHandler<Bytes extends Uint8Array> {
   }
 }
 
-export function isUnicodeScalar (char: string) {
-  const code = char.codePointAt(0)!
-  return code < 0xD800 || code > 0xDFFF
-}
-
-export function isBinaryCharacter (char: string) {
-  return char.length === 1 && char.charCodeAt(0) <= 0xFF
-}
+export const LONE_SURROGATES = /[\uD800-\uDFFF]/gu
+export const NON_BINARY = /[\u0100-\u{10FFFF}]/gu

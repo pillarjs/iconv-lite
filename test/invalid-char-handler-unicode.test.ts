@@ -8,18 +8,8 @@ describe("invalidCharHandler (Unicode and binary)", function () {
   let iconv: Iconv<Uint8Array<ArrayBufferLike>>
   beforeEach(function () { iconv = new Iconv(defaultIconv.backend) })
 
-  for (const encoding of ["hex", "base64"]) {
-    it(`${encoding} explicitly rejects the handler option`, function () {
-      expect(() => iconv.getEncoder(encoding, { invalidCharHandler: () => "" })).toThrowError(expect.objectContaining({
-        name: "TypeError", message: "invalidCharHandler is not supported for " + encoding
-      }))
-      const input = encoding === "hex" ? "4142" : "QUI="
-      expect(iconv.encode(input, encoding, { invalidCharHandler: undefined })).toStrictEqual(iconv.encode(input, encoding))
-    })
-  }
-
   it("rejects non-function handlers instead of silently disabling validation", function () {
-    for (const encoding of ["latin1", "shiftjis", "utf8", "utf16le", "utf32", "utf7", "cesu8", "binary"]) {
+    for (const encoding of ["latin1", "shiftjis", "utf8", "utf16le", "utf32", "utf7", "cesu8", "binary", "hex", "base64"]) {
       expect(() => iconv.encode("test", encoding, { invalidCharHandler: true as never })).toThrowError(expect.objectContaining({
         name: "TypeError", message: "invalidCharHandler must be a function"
       }))

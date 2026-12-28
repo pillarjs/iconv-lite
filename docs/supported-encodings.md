@@ -85,6 +85,15 @@ The stateful 7-bit Japanese encoding common in email, following the [Encoding St
 - Encoding uses ASCII, JIS X 0201 Roman (for `¥` and `‾`) and JIS X 0208, and always ends in ASCII. Halfwidth katakana encode as fullwidth.
 - Mappings match EUC-JP and browsers. They differ from GNU iconv and Python for 6 characters: for example, `0x2141` decodes to U+FF5E (`～`), not U+301C (`〜`).
 
+### Hex and Base64
+
+These represent bytes as text, so the direction can look reversed: `encode()` turns hex or Base64 text into bytes, and `decode()` turns bytes into that text.
+
+- **Base64** follows the WHATWG [forgiving-base64](https://infra.spec.whatwg.org/#forgiving-base64) rules, like `atob()` and `btoa()`.
+- **Hex** follows [RFC 4648](https://www.rfc-editor.org/rfc/rfc4648#section-8), since WHATWG doesn't define it. It reads both cases and writes lowercase.
+
+Invalid text throws a `TypeError`, unless `invalidCharHandler` replaces it. See [Hex and Base64](./options.md#hex-and-base64) in the options.
+
 ## Sources
 
 Most single-byte encodings are generated from [node-iconv](https://github.com/bnoordhuis/node-iconv); thank you, Ben Noordhuis and the libiconv authors. Multibyte encodings are generated from [Unicode.org mappings](https://www.unicode.org/Public/MAPPINGS/) and the [Encoding Standard](https://encoding.spec.whatwg.org/); thank you, respective authors.

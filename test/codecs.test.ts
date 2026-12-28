@@ -19,9 +19,10 @@ describe("iconv-lite/codecs", function () {
   it("converts like the registered label on the Web backend", function () {
     for (const [name, codec] of named) {
       const label = keys[name] ?? name
-      const bytes = codec.encode(sample)
+      const text = name === "hex" || name === "base64" ? "abcd" : sample
+      const bytes = codec.encode(text)
       expect(bytes.constructor, name).toBe(Uint8Array)
-      expect(bytes, name).toStrictEqual(web.encode(sample, label))
+      expect(bytes, name).toStrictEqual(web.encode(text, label))
       expect(codec.decode(allBytes), name).toBe(web.decode(allBytes, label))
       expect(codec.decode(bytes, { stripBOM: false }), name).toBe(web.decode(bytes, label, { stripBOM: false }))
     }

@@ -3,13 +3,13 @@ import type { CodecConstructor } from "../lib/encoding-registry.js"
 // Keep streaming state here and delegate platform-specific conversions to the
 // backend: native Buffer operations in Node, Web APIs and typed arrays in browsers.
 
-import { TextEncoderWithHandler, isUnicodeScalar, isBinaryCharacter } from "../lib/encoding-handler.js"
+import { TextEncoderWithHandler, LONE_SURROGATES, NON_BINARY } from "../lib/encoding-handler.js"
 import { getDefaultCharUnicode } from "../lib/decoding.js"
 import { BOM_BYTES } from "../lib/bom-handling.js"
 
 // ------------------------------------------------------------------------------
 
-type NativeEncoding = "utf8" | "binary" | "hex" | "base64"
+type NativeEncoding = "utf8" | "binary"
 interface InternalOptions { encodingName: string, bomAware?: boolean }
 
 // One codec class per encoding family, so iconv-lite/codecs bundles only the classes a codec uses.
@@ -23,7 +23,7 @@ class Utf8Codec {
   createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>): EncoderStream<Bytes> {
     const encoder = new InternalEncoderUtf8(iconv.backend)
     return typeof options?.invalidCharHandler === "function"
-      ? new TextEncoderWithHandler(encoder, iconv.backend, options.invalidCharHandler, "utf8", isUnicodeScalar, "\uFFFD")
+      ? new TextEncoderWithHandler(encoder, iconv.backend, options.invalidCharHandler, "utf8", LONE_SURROGATES, "\uFFFD")
       : encoder
   }
 
@@ -56,16 +56,12 @@ class BytesCodec {
   }
 
   createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>): EncoderStream<Bytes> {
-    if (this.enc === "binary") {
-      const encoder = new InternalEncoder(iconv.backend, this.enc)
-      return typeof options?.invalidCharHandler === "function"
-        ? new TextEncoderWithHandler(encoder, iconv.backend, options.invalidCharHandler, this.enc, isBinaryCharacter)
-        : encoder
-    }
-    if (options?.invalidCharHandler !== undefined) {
-      throw new TypeError("invalidCharHandler is not supported for " + this.enc)
-    }
-    return this.enc === "base64" ? new InternalEncoderBase64(iconv.backend) : new InternalEncoder(iconv.backend, this.enc)
+    const encoder = this.enc === "binary"
+      ? new InternalEncoder(iconv.backend, this.enc)
+      : new InternalEncoderBaseN(iconv.backend, this.enc)
+    if (typeof options?.invalidCharHandler !== "function") return encoder
+    const invalid = this.enc === "binary" ? NON_BINARY : this.enc === "hex" ? NON_HEX_CHARACTERS : NON_BASE64_CHARACTERS
+    return new TextEncoderWithHandler(encoder, iconv.backend, options.invalidCharHandler, this.enc, invalid)
   }
 
   createDecoder (_options: DecodeOptions | undefined, iconv: WebIconv): DecoderStream {
@@ -173,43 +169,91 @@ class InternalEncoder<Bytes extends Uint8Array> {
 }
 
 // ------------------------------------------------------------------------------
-// Except base64 encoder, which must keep its state.
+// Invalid text is an error. Base64 follows https://infra.spec.whatwg.org/#forgiving-base64-decode, which
+// ignores ASCII whitespace; hex follows https://www.rfc-editor.org/rfc/rfc4648#section-8.
 
-const NON_BASE64 = /[^A-Za-z0-9+/=_-]/g
+const HEX_GROUP = /^[0-9A-Fa-f]*$/
+const BASE64_GROUP = /^[A-Za-z0-9+/]*={0,2}$/
+const WHITESPACE = /[\t\n\f\r ]+/g
+// For invalidCharHandler. Misplaced padding is left for the encoder to report.
+const NON_HEX_CHARACTERS = /[^0-9A-Fa-f]/gu
+const NON_BASE64_CHARACTERS = /[^A-Za-z0-9+/=\t\n\f\r ]/gu
 
-class InternalEncoderBase64<Bytes extends Uint8Array> {
+// atob() applies the same rules natively, faster than removing the whitespace.
+function isForgivingBase64 (str: string, bytes: number) {
+  try { return atob(str).length === bytes } catch { return false }
+}
+
+class InternalEncoderBaseN<Bytes extends Uint8Array> {
   declare backend: Backend<Bytes>
-  declare prevStr: string
+  declare enc: "hex" | "base64"
+  #pending = "" // Checked characters of an incomplete group, or the padded last one.
 
-  constructor (backend: Backend<Bytes>) {
+  constructor (backend: Backend<Bytes>, encoding: "hex" | "base64") {
     this.backend = backend
-    this.prevStr = ""
+    this.enc = encoding
   }
 
-  // A complete input needs no split into quads.
+  // A complete input needs no split into groups.
   encode (str: string) {
-    return this.backend.encodeString(str, "base64")
+    const bytes = this.backend.encodeString(str, this.enc)
+    if (this.#isValid(str, bytes.length) || (this.enc === "base64" && isForgivingBase64(str, bytes.length))) return bytes
+    return this.#reject(str, 0)
   }
 
   write (str: string) {
-    // Line breaks are the usual ignored characters; removing them natively skips the slow path below.
-    str = str.replaceAll("\n", "").replaceAll("\r", "")
-    str = this.prevStr + str
-    const bytes = this.#encodeQuads(str)
-    // Fewer bytes than the quads hold: padding, or ignored characters that must not count towards a quad.
-    return bytes.length === Math.floor(str.length / 4) * 3
-      ? bytes
-      : this.#encodeQuads(str.replace(NON_BASE64, ""))
-  }
-
-  #encodeQuads (str: string) {
-    const completeQuads = str.length - (str.length % 4)
-    this.prevStr = str.slice(completeQuads)
-    return this.backend.encodeString(str.slice(0, completeQuads), "base64")
+    const pending = this.#pending
+    return this.#writeGroups(pending + str) ??
+      (this.enc === "base64" ? this.#writeGroups(pending + str.replace(WHITESPACE, "")) : undefined) ??
+      this.#reject(pending + str, pending.length)
   }
 
   end () {
-    return this.backend.encodeString(this.prevStr, "base64")
+    const text = this.#pending
+    this.#pending = ""
+    return text === "" ? undefined : this.encode(text)
+  }
+
+  // Backends skip invalid characters or stop at them, so only valid text gives every byte.
+  // False also for valid Base64 with whitespace.
+  #isValid (str: string, bytes: number) {
+    if (this.enc === "hex") return bytes === str.length / 2
+    const padding = !str.endsWith("=") ? 0 : str.endsWith("==") ? 2 : 1
+    // Base64 may omit its padding, but not part of it.
+    const extra = str.length % 4
+    return bytes === Math.floor((str.length - padding) * 3 / 4) && extra !== 1 && (padding === 0 || extra === 0) &&
+      // Backends also accept the base64url alphabet.
+      !str.includes("-") && !str.includes("_")
+  }
+
+  // Returns undefined, and keeps the state, if the text is invalid or has whitespace.
+  #writeGroups (text: string) {
+    const size = this.enc === "hex" ? 2 : 4
+    // Hold a padded group until end(), so that any later character is rejected.
+    const length = this.enc === "base64" && text.endsWith("=") ? text.length - 1 : text.length
+    const complete = length - length % size
+    const head = text.slice(0, complete)
+    const rest = text.slice(complete)
+    if (head.endsWith("=") || !(this.enc === "hex" ? HEX_GROUP : BASE64_GROUP).test(rest)) return undefined
+    const bytes = this.backend.encodeString(head, this.enc)
+    if (!this.#isValid(head, bytes.length)) return undefined
+    this.#pending = rest
+    return bytes
+  }
+
+  // `offset` is where the current write starts in `text`.
+  #reject (text: string, offset: number): never {
+    const invalid = this.enc === "hex" ? NON_HEX_CHARACTERS : NON_BASE64_CHARACTERS
+    let index = -offset
+    let padding = 0
+    for (const char of text) {
+      // Padding can only be last: after it, any character above the space is invalid too.
+      if (char.search(invalid) >= 0 || (char === "=" ? ++padding > 2 : padding > 0 && char > " ")) {
+        throw new TypeError("Invalid character " + JSON.stringify(char) + " in " + this.enc + " at index " + index)
+      }
+      index += char.length
+    }
+    throw new TypeError("Incomplete " + this.enc + " input")
   }
 }
 

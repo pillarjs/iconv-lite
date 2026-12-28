@@ -105,6 +105,15 @@ These encoders write different bytes for some characters. Most only matter if yo
 
 Characters that now encode to `?` still decode. To find or replace them, use [`invalidCharHandler`](./options.md#invalidcharhandlerchar-index).
 
+### Hex and Base64
+
+`encode(text, "hex")` and `encode(text, "base64")` skipped invalid characters or stopped at them. They now throw a `TypeError`. Base64 still ignores spaces and line breaks, but no longer accepts the base64url characters `-` and `_`. To accept other characters, use [`invalidCharHandler`](./options.md#hex-and-base64):
+
+```js
+const invalidCharHandler = char => ({ "-": "+", _: "/" })[char]
+iconv.encode(base64url, "base64", { invalidCharHandler })
+```
+
 ### Decoding invalid or unusual input
 
 - **Windows code pages** (874 and 1250–1258): unassigned bytes from `80` to `9F` decode to control characters instead of `�`. For example, `81` in Windows-1252 decodes to U+0081.

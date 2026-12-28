@@ -1,5 +1,5 @@
 import type { Backend, WebIconv, EncodeOptions, DecodeOptions, EncoderStream, DecoderStream } from "../lib/iconv.js"
-import { TextEncoderWithHandler, isUnicodeScalar } from "../lib/encoding-handler.js"
+import { TextEncoderWithHandler, LONE_SURROGATES } from "../lib/encoding-handler.js"
 
 // == UTF16-LE / UTF16-BE codecs ===============================================
 // Decoding follows https://encoding.spec.whatwg.org/#shared-utf-16-decoder
@@ -38,7 +38,7 @@ class Utf16BECodec {
 function createEncoder<Bytes extends Uint8Array> (isLE: boolean, options: EncodeOptions | undefined, iconv: WebIconv<Bytes>) {
   const encoder = new Utf16EndianEncoder(iconv.backend, isLE)
   return typeof options?.invalidCharHandler === "function"
-    ? new TextEncoderWithHandler(encoder, iconv.backend, options.invalidCharHandler, isLE ? "utf16le" : "utf16be", isUnicodeScalar, "\uFFFD")
+    ? new TextEncoderWithHandler(encoder, iconv.backend, options.invalidCharHandler, isLE ? "utf16le" : "utf16be", LONE_SURROGATES, "\uFFFD")
     : encoder
 }
 

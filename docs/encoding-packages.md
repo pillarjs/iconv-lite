@@ -132,7 +132,7 @@ Use `iconv.backend` to preserve the environment's output type: `Buffer` in Node 
 | `copyBytes(bytes)` | Make an independent copy for retained input. |
 | `allocRawChars(length)` | Allocate UTF-16 code-unit storage as a `Uint16Array`. |
 | `rawCharsToResult(chars, length)` | Convert its written prefix to a string. For portable results, supply well-formed UTF-16. |
-| `encodeString(text, encoding)` | Convert `utf8`, `binary`, `hex`, or `base64` text to backend bytes. |
+| `encodeString(text, encoding)` | Convert `utf8`, `binary`, `hex`, or `base64` text to backend bytes. For invalid `hex` or `base64` text, return fewer bytes; the codec then reports the error. |
 | `decodeBytes(bytes, encoding)` | Convert bytes to a `binary`, `hex`, or `base64` string. |
 
 Byte views can have nonzero offsets. Treat them as views, not as their entire

@@ -132,10 +132,9 @@ function hexValue (code: number) {
 }
 
 function hexToBytes (str: string) {
-  // Native parsing pays off on larger inputs and requires valid pairs.
-  // Keep the forgiving path for short strings and malformed input.
-  if (str.length >= 128 && typeof Uint8Array.fromHex === "function" && str.length % 2 === 0 && !/[^0-9a-f]/i.test(str)) {
-    return Uint8Array.fromHex(str)
+  // Native parsing pays off on larger inputs. It throws on malformed input, left to the forgiving path.
+  if (str.length >= 128 && typeof Uint8Array.fromHex === "function") {
+    try { return Uint8Array.fromHex(str) } catch {}
   }
   const bytes = new Uint8Array(Math.floor(str.length / 2))
   let length = 0
@@ -149,10 +148,9 @@ function hexToBytes (str: string) {
 }
 
 function base64ToBytes (str: string) {
-  // Avoid native-call and validation overhead on short strings. Larger, complete
-  // standard-alphabet quads can use the native decoder; keep the forgiving fallback.
-  if (str.length >= 1024 && typeof Uint8Array.fromBase64 === "function" && str.length % 4 === 0 && /^[A-Za-z0-9+/]*={0,2}$/.test(str)) {
-    return Uint8Array.fromBase64(str)
+  // As above. Native parsing also skips whitespace, like the forgiving path.
+  if (str.length >= 256 && typeof Uint8Array.fromBase64 === "function") {
+    try { return Uint8Array.fromBase64(str) } catch {}
   }
   // Match the forgiving Buffer decoder: accept both alphabets, skip invalid
   // characters, stop at padding and ignore any incomplete final sextet.

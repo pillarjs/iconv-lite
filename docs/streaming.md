@@ -42,4 +42,4 @@ const text = await new Response(response.body
 
 `getEncoder()` and `getDecoder()` return objects with `write()` and `end()`. Consume the output of `end()` too: it flushes buffered characters.
 
-`hex` input is parsed per chunk, so keep each pair of hex digits in the same chunk. See [Incremental encoding](./options.md#incremental-encoding) for how `invalidCharHandler` behaves across writes.
+See [Incremental encoding](./options.md#incremental-encoding) for how `invalidCharHandler` behaves across writes.

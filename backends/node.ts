@@ -6,6 +6,8 @@ import { isAscii } from "node:buffer"
 const SHORT_UTF16_LENGTH = 16
 const units = new Uint16Array(4096)
 const unitBytes = Buffer.from(units.buffer)
+// Before Node.js 22.24, hex and Base64 read "\u0141" as "A", its low byte, instead of rejecting it.
+const READS_LOW_BYTE = Buffer.from("\u0141a", "hex").length > 0
 const fillBytes = Uint8Array.prototype.fill as (this: Buffer, value: number) => Buffer
 
 export default {
@@ -27,6 +29,8 @@ export default {
   },
   // Keep the internal encodings on Node's native conversion paths.
   encodeString (str, encoding) {
+    /* v8 ignore next -- depends on the Node.js version */
+    if (READS_LOW_BYTE && (encoding === "hex" || encoding === "base64") && Buffer.byteLength(str) !== str.length) return Buffer.alloc(0)
     return Buffer.from(str, encoding)
   },
   decodeBytes (bytes, encoding) {
