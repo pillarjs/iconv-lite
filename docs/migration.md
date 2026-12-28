@@ -132,7 +132,7 @@ iconv.encode(base64url, "base64", { invalidCharHandler })
 | Adding encodings to `iconv.encodings` | [`iconv.addEncoding()`](./encoding-packages.md) |
 | `iconv-lite/encodings`, to load the encodings early | Delete it: `iconv-lite` loads them |
 | `iconv-lite/encodings`, to list the encodings | `iconv.getEncodings()` |
-| `iconv-lite/encodings/tables/*.json` | [`iconv-lite/encodings/tables/*.js`](./encoding-internals.md#extending-a-built-in-table) |
+| `iconv-lite/encodings/tables/*`, to extend an encoding | [`extraChars` in `addEncoding()`](./encoding-packages.md#extending-a-double-byte-encoding) |
 | Other files in `iconv-lite/encodings/` | Not available: import from `iconv-lite` or `iconv-lite/codecs` |
 | `iconv-lite/lib/*` | Not available: import from `iconv-lite` |
 

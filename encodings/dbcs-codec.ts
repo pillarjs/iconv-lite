@@ -20,6 +20,8 @@ interface EncodingToken { char: string, index: number, replacement?: boolean }
 interface DBCSOptions {
   encodingName: string
   table: () => MappingTable
+  /** Chunk rows added after the table, for definitions that extend a built-in encoding. */
+  extraChars?: [code: string, ...(string | number)[]][]
   leadBytes?: number[][]
   gb18030?: () => GB18030Ranges
   gb18030Decode?: () => GB18030Ranges
@@ -103,6 +105,11 @@ class DBCSCodec {
     // A mapping table is a VLQ run-length payload string (see encodings/vlq-runs.js)
     // or chunk rows, or a list mixing both when an encoding extends another one.
     this._addMappingTable(mappingTable)
+    const extraCodes: number[] = []
+    for (const row of codecOptions.extraChars || []) {
+      const end = this._addDecodeChunk(row)
+      for (let code = parseInt(row[0], 16); (code & 0xFF) < end; code++) extraCodes.push(code)
+    }
 
     // Buffer every lead byte the Encoding Standard decoder buffers, including
     // rows with no assigned mappings, so a pair that starts with one of them
@@ -190,6 +197,9 @@ class DBCSCodec {
         }
       }
     }
+
+    // Added characters always encode, even where the built-in encoding only decodes.
+    for (const code of extraCodes) skipEncodeChars[code] = false
 
     // Use decode trie to recursively fill out encode tables.
     this._fillEncodeTable(0, 0, skipEncodeChars)
@@ -288,6 +298,7 @@ class DBCSCodec {
     }
   }
 
+  // Returns the low byte after the last code.
   _addDecodeChunk (chunk: [string, ...(string | number)[]]) {
     // First element of chunk is the hex mbcs code where we start.
     let curAddr = parseInt(chunk[0], 16)
@@ -320,6 +331,7 @@ class DBCSCodec {
       } else { throw new Error("Incorrect type '" + typeof part + "' given in " + this.encodingName + " at chunk " + chunk[0]) }
     }
     if (curAddr > 0xFF) { throw new Error("Incorrect chunk in " + this.encodingName + " at addr " + chunk[0] + ": too long" + curAddr) }
+    return curAddr
   }
 
   // Encoder helpers

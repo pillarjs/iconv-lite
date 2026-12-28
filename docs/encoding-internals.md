@@ -91,28 +91,3 @@ Small tables, such as `big5-added` and `gbk-added`, are a JSON-like array of chu
 - A number gives the length of a run of incrementing code points, continuing from the last character of the previous string.
 
 The format is easy to read and check by eye. `generateTable()` in `generation/utils.ts` writes it.
-
-## Extending a built-in table
-
-To add mappings to an existing double-byte encoding, such as Big5 with private-use characters, register a new `_dbcs` encoding whose `table` returns the built-in table followed by your chunks. The built-in tables are importable from `iconv-lite/encodings/tables/*.js`:
-
-```js
-import iconv from "iconv-lite"
-import cp950 from "iconv-lite/encodings/tables/cp950.js"
-
-const privateUse = [
-  ["fa40", "", 62],
-  ["faa1", "", 93]
-]
-
-iconv.addEncoding({
-  big5pua: {
-    type: "_dbcs",
-    table: () => [cp950(), privateUse],
-    // Two codes decode to the same character; encode it as the second one.
-    encodeSkipVals: [0xa2cc, 0xa2ce]
-  }
-})
-
-const text = iconv.decode(Buffer.from("fa40a2cc", "hex"), "big5pua") // "十"
-```

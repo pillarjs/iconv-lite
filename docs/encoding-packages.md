@@ -120,6 +120,27 @@ chunks, and flush pending state at end. Copy any input bytes retained after
 forward them to their consumers. Cancellation does not call `end()`. With `fatal`,
 `getDecoder()` replaces a decoder that throws with a new one, so it needs no cleanup.
 
+## Extending a double-byte encoding
+
+To add characters to a built-in encoding, such as private-use characters to CP950, give its label as the `type` and list them in `extraChars`:
+
+```js
+import iconv from 'iconv-lite';
+
+const extraChars = [
+  ['fa40', '', 62],
+  ['faa1', '', 93]
+];
+
+iconv.addEncoding({ big5pua: { type: 'cp950', extraChars } });
+
+iconv.decode(Buffer.from('fa40a451', 'hex'), 'big5pua'); // '\uE000十'
+```
+
+Each row starts with the hexadecimal code of its first character. Then a string gives the characters of the next codes, and a number continues with that many consecutive code points ([format](./encoding-internals.md#chunks)). A row can't go past the last byte `FE`, and replaces any character that the built-in encoding has there.
+
+The new encoding keeps everything else from the built-in one, which doesn't change. `extraChars` works with the table-based double-byte encodings: CP950, Big5, CP936, GBK, GB18030, Shift_JIS and CP949. Other encodings ignore it.
+
 ## Backend interface
 
 Use `iconv.backend` to preserve the environment's output type: `Buffer` in Node and

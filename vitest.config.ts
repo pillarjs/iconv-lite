@@ -10,8 +10,7 @@ export default defineConfig({
         alias: [
           { find: /^iconv-lite$/, replacement: fileURLToPath(new URL("./lib/index-node.ts", import.meta.url)) },
           { find: /^iconv-lite\/web$/, replacement: fileURLToPath(new URL("./lib/index-web.ts", import.meta.url)) },
-          { find: /^iconv-lite\/codecs$/, replacement: fileURLToPath(new URL("./lib/index-codecs.ts", import.meta.url)) },
-          { find: /^iconv-lite\/encodings\/tables\//, replacement: fileURLToPath(new URL("./encodings/tables/", import.meta.url)) }
+          { find: /^iconv-lite\/codecs$/, replacement: fileURLToPath(new URL("./lib/index-codecs.ts", import.meta.url)) }
         ]
       },
       test: {

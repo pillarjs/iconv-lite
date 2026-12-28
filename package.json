@@ -100,7 +100,6 @@
             "types": "./dist/lib/index-codecs.d.ts",
             "default": "./dist/lib/index-codecs.js"
         },
-        "./encodings/tables/*.js": "./dist/encodings/tables/*.js",
         "./package.json": "./package.json"
     },
     "allowScripts": {

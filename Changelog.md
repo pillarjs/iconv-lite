@@ -6,7 +6,7 @@
 
 - Start over when a decoder from `getDecoder()` throws with `fatal`, as the Encoding Standard [now requires](https://github.com/whatwg/encoding/pull/369) of `TextDecoder`. The next `write()` decodes only its own bytes and handles a BOM again. Before, each encoding behaved differently: GBK, EUC-JP and other multibyte decoders kept the unread bytes of the failed chunk, ISO-2022-JP stayed in its character set, and UTF-32 could misread or reject everything that followed. For example, after `FF 42 81` failed in GBK, writing `41 42` returned `B丄B`; it now returns `AB`. To keep the text around an error, decode without `fatal`. `decode()` and streams are unaffected.
 
-- Export only the double-byte tables from `iconv-lite/encodings/`, as `iconv-lite/encodings/tables/*.js`. The other files, such as `iconv-lite/encodings/index.js`, are now internal, so they can change without breaking applications. Importing `iconv-lite` already loads every encoding. To list them, use `getEncodings()`; to import only some, use `iconv-lite/codecs`.
+- Stop exporting `iconv-lite/encodings/*.js`. These files are now internal, so they can change without breaking applications. Importing `iconv-lite` already loads every encoding. To list them, use `getEncodings()`; to import only some, use `iconv-lite/codecs`; to extend a double-byte encoding, use the new `extraChars` option of `addEncoding()`.
 
 - Remove `toEncoding()` and `fromEncoding()`, the original names of `encode()` and `decode()`. They were undocumented aliases of the same functions, so rename the calls: the arguments and results are the same.
 
@@ -25,6 +25,8 @@
 ### 🚀 Improvements
 
 - Support Node.js 20. The minimum was Node.js 22, although every encoding already gave the same output on Node.js 20. `require("iconv-lite")` works from Node.js 20.19 in that release line; use `import()` in earlier versions.
+
+- Extend a double-byte encoding with your own characters through `extraChars` in `addEncoding()`. For example, `{ big5pua: { type: "cp950", extraChars: [["fa40", "\uE000", 62]] } }` adds private-use characters to CP950. Before, you had to import its table and copy its other settings.
 
 - Speed up `invalidCharHandler` in UTF-8, UTF-16, UTF-32 and `binary` about 5–9x for text with few or no invalid characters. Short UTF-32 text gains about 2x on the Web backend. Valid text between two invalid characters is now copied whole instead of character by character. `binary` text made only of invalid characters takes about 1.4x longer.
 
