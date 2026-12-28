@@ -1,4 +1,6 @@
-## Unreleased
+## 1.0.0
+
+This is the first stable release of 1.0. To move from 0.7, follow the [migration guide](https://github.com/pillarjs/iconv-lite/blob/HEAD/docs/migration.md). The entries below list what changed since 1.0.0-beta.4; the alpha and beta sections list the rest.
 
 ### ⚠️ Breaking changes
 
