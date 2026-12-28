@@ -4,12 +4,12 @@ export default [
   {
     name: "Web bundle (Brotli)",
     path: "dist/lib/index-web.js",
-    limit: "85.5 kB"
+    limit: "85.9 kB"
   },
   {
     name: "Node bundle (Brotli)",
     path: "dist/lib/index-node.js",
-    limit: "85.5 kB",
+    limit: "86 kB",
     // Select the Node backend and leave Node's built-in modules external.
     modifyRolldownConfig: config => ({ ...config, platform: "node" })
   },
@@ -24,12 +24,12 @@ export default [
     name: "GBK codec bundle (Brotli)",
     path: "dist/lib/index-codecs.js",
     import: "{ gbk }",
-    limit: "20.8 kB"
+    limit: "21 kB"
   },
   {
     name: "All codecs bundle (Brotli)",
     path: "dist/lib/index-codecs.js",
-    limit: "84.2 kB"
+    limit: "84.3 kB"
   },
   {
     // Generated code, published whole even when bundlers drop the codecs.
@@ -49,13 +49,13 @@ export default [
     path: "dist/encodings/**/*",
     rolldown: false,
     brotli: false,
-    limit: "359.5 kB"
+    limit: "360.7 kB"
   },
   {
     name: "Published JavaScript and declarations",
     path: "dist/**/*",
     rolldown: false,
     brotli: false,
-    limit: "435.6 kB"
+    limit: "437.7 kB"
   }
 ] satisfies SizeLimitConfig

@@ -115,9 +115,9 @@ describe("Web Streams", function () {
     }
   }
 
-  it("preserves per-chunk hex parsing and flushes hexadecimal output", async function () {
+  it("joins hex digits split between chunks and flushes hexadecimal output", async function () {
     const encoded = await collect(source(["4", "142"]).pipeThrough(iconv.encodeWebStream("hex")))
-    expect(Array.from(iconv.backend.concatByteResults(encoded))).toStrictEqual([0x14])
+    expect(Array.from(iconv.backend.concatByteResults(encoded))).toStrictEqual([0x41, 0x42])
     const decoded = await collect(source([Uint8Array.of(0x41), Uint8Array.of(0x42)])
       .pipeThrough(iconv.decodeWebStream("hex")))
     expect(decoded.join("")).toBe("4142")
@@ -465,12 +465,9 @@ describe("Web Streams", function () {
     reader.releaseLock()
   })
 
-  it("rejects unsupported encodings and handler options before constructing a stream", function () {
+  it("rejects unsupported encodings before constructing a stream", function () {
     expect(() => iconv.encodeWebStream("unknown")).toThrowError(/Encoding not recognized/)
     expect(() => iconv.decodeWebStream("unknown")).toThrowError(/Encoding not recognized/)
-    for (const encoding of ["hex", "base64"]) {
-      expect(() => iconv.encodeWebStream(encoding, { invalidCharHandler: () => "" })).toThrowError(/not supported/)
-    }
   })
 })
 

@@ -38,7 +38,26 @@ const checked = iconv.encode('Hello 世界', 'latin1', {
 
 The replacement must be representable in the target encoding; otherwise, or for any other return value, the encoder throws a `TypeError`.
 
-The handler covers unmappable characters in single-byte and multibyte encodings, unpaired surrogates in UTF-8, UTF-16 and UTF-32, and characters above U+00FF in `binary`. CESU-8 and UTF-7 preserve unpaired surrogates and never call it. `hex` and `base64` reject the option.
+The handler covers unmappable characters in single-byte and multibyte encodings, unpaired surrogates in UTF-8, UTF-16 and UTF-32, and characters above U+00FF in `binary`. CESU-8 and UTF-7 preserve unpaired surrogates and never call it.
+
+#### Hex and Base64
+
+Both throw a `TypeError` for text that isn't valid:
+
+- **`base64`** follows the WHATWG [forgiving-base64](https://infra.spec.whatwg.org/#forgiving-base64-decode) rules, like `atob()`. It ignores ASCII whitespace, such as the line breaks of a MIME body, and may omit its padding.
+- **`hex`** follows [RFC 4648](https://www.rfc-editor.org/rfc/rfc4648#section-8). It accepts both cases and rejects whitespace.
+
+The handler receives the invalid characters first. It can omit or replace them; if it returns `false` or `undefined`, the error is thrown:
+
+```javascript
+iconv.encode('41 42', 'hex', { invalidCharHandler: () => '' }); // Bytes 41 42
+
+// base64url uses "-" and "_" instead of "+" and "/".
+const invalidCharHandler = char => ({ '-': '+', _: '/' })[char];
+iconv.encode('Q_8-', 'base64', { invalidCharHandler }); // Bytes 43 FF 3E
+```
+
+Incomplete input always throws: an odd number of hex digits, a single leftover Base64 character, or part of the padding.
 
 #### Transliteration
 

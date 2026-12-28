@@ -1,5 +1,5 @@
 import type { Backend, WebIconv, EncodeOptions, DecodeOptions, DecoderStream, EncoderStream } from "../lib/iconv.js"
-import { TextEncoderWithHandler, isUnicodeScalar } from "../lib/encoding-handler.js"
+import { TextEncoderWithHandler, LONE_SURROGATES } from "../lib/encoding-handler.js"
 import { getDefaultCharUnicode, replaceDecodeErrors } from "../lib/decoding.js"
 import { BOM_BYTES } from "../lib/bom-handling.js"
 
@@ -9,7 +9,7 @@ import { BOM_BYTES } from "../lib/bom-handling.js"
 function createEncoder<Bytes extends Uint8Array> (options: EncodeOptions | undefined, iconv: WebIconv<Bytes>, isLE: boolean) {
   const encoder = new Utf32Encoder(iconv.backend, isLE)
   return typeof options?.invalidCharHandler === "function"
-    ? new TextEncoderWithHandler(encoder, iconv.backend, options.invalidCharHandler, isLE ? "utf32le" : "utf32be", isUnicodeScalar, "\uFFFD")
+    ? new TextEncoderWithHandler(encoder, iconv.backend, options.invalidCharHandler, isLE ? "utf32le" : "utf32be", LONE_SURROGATES, "\uFFFD")
     : encoder
 }
 
