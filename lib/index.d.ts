@@ -61,13 +61,13 @@ declare namespace iconv {
 
   /**
    * Legacy alias for {@link iconv.encode}.
-   * @deprecated Use {@link iconv.encode}. Removed in 1.0.
+   * @deprecated Use {@link iconv.encode}.
    */
   export const toEncoding: typeof iconv.encode
 
   /**
    * Legacy alias for {@link iconv.decode}.
-   * @deprecated Use {@link iconv.decode}. Removed in 1.0.
+   * @deprecated Use {@link iconv.decode}.
    */
   export const fromEncoding: typeof iconv.decode
 
@@ -83,7 +83,6 @@ declare namespace iconv {
    * require('stream')
    * ```
    * @example iconv.enableStreamingAPI(require('stream'));
-   * @deprecated Removed in 1.0. Node.js doesn't need this call, and browsers use `decodeWebStream()` and `encodeWebStream()` there.
    */
   export function enableStreamingAPI (stream_module: { Transform: typeof Stream.Transform }): void
 
@@ -101,7 +100,7 @@ declare namespace iconv {
 
   /**
    * Strips all non-alphanumeric characters and appended year from `encoding`.
-   * @deprecated Internal. Removed in 1.0.
+   * @deprecated Internal: don't rely on it.
    */
   export function _canonicalizeEncoding (encoding: Encoding): string
 
@@ -120,20 +119,20 @@ declare namespace iconv {
 
   /**
    * The character used for untranslatable `Unicode` characters. @default "�"
-   * @deprecated Has no effect in 1.0, which takes a `defaultCharUnicode` option in `decode()` instead.
+   * @deprecated This global setting will be removed in a future version.
    */
   export let defaultCharUnicode: string
 
   /**
    * The character used for untranslatable `single-byte` characters. @default "?"
-   * @deprecated Has no effect in 1.0, which takes a `defaultCharByte` option in `encode()` instead.
+   * @deprecated This global setting will be removed in a future version.
    */
   export let defaultCharSingleByte: string
 
   /**
    * Skip deprecation warning when strings are used instead of Buffers during decoding.
    * Note: {@link iconv.decode} converts the string to Buffer regardless.
-   * @deprecated Pass a `Buffer` or `Uint8Array` to {@link iconv.decode}. In 1.0, strings throw a `TypeError`.
+   * @deprecated Pass a `Buffer` or `Uint8Array` to {@link iconv.decode} instead of a string.
    */
   export let skipDecodeWarning: boolean
 
