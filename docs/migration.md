@@ -1,10 +1,10 @@
 # Migration
 
-To move from 0.7 to 1.0, most applications only need Node.js 22 and a look at the labels they use. The changes that raise no error are the ones to check first: some labels now convert to different characters or bytes.
+To move from 0.7 to 1.0, most applications only need Node.js 20 and a look at the labels they use. The changes that raise no error are the ones to check first: some labels now convert to different characters or bytes.
 
 ## Checklist
 
-1. **Run Node.js 22 or later**, or 22.12 or later if you load the package with `require()` ([Loading the package](#loading-the-package)).
+1. **Run Node.js 20 or later**. To load the package with `require()`, run 20.19 or later, or 22.12 or later ([Loading the package](#loading-the-package)).
 2. **Search for the labels in [Changed encodings](#changed-encodings)**, mainly `latin1`, `ascii`, `gb2312` and `utf-16`.
 3. **Pass bytes to `decode()` and strings to `encode()`** ([Input types](#input-types)).
 4. **Replace the [removed API](#removed-api)**: `toEncoding()`, `fromEncoding()`, default characters, `enableStreamingAPI()` and imports from `iconv-lite/lib`.
@@ -24,8 +24,8 @@ In CommonJS, it depends on the Node.js version:
 
 | Node.js | `require("iconv-lite")` | `await import("iconv-lite")` |
 | --- | --- | --- |
-| 22.12 or later | Works | Works |
-| 22.0 to 22.11 | Throws `ERR_REQUIRE_ESM` | Works |
+| 20.19 or later in Node.js 20, 22.12 or later | Works | Works |
+| 20.0 to 20.18, 21, 22.0 to 22.11 | Throws `ERR_REQUIRE_ESM` | Works |
 
 Add `.default` to `require()`: without it you get only the functions, not properties such as `supportsStreams`.
 

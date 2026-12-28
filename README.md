@@ -21,8 +21,8 @@
 npm install iconv-lite
 ```
 
-This package uses ES modules and requires Node.js 22 or later. In CommonJS, use
-`const iconv = require('iconv-lite').default` from Node.js 22.12, or
+This package uses ES modules and requires Node.js 20 or later. In CommonJS, use
+`const iconv = require('iconv-lite').default` from Node.js 20.19 or 22.12, or
 `const { default: iconv } = await import('iconv-lite')` inside an async function
 in earlier versions. Encoding and decoding are synchronous once the module has loaded.
 

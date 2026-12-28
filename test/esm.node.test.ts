@@ -114,6 +114,7 @@ describe("ES module entry points", function () {
   it("loads the web module graph without Node globals and initializes DBCS codecs on demand", function () {
     execFileSync(process.execPath, [
       "--experimental-vm-modules",
+      "--experimental-import-meta-resolve", // For import.meta.resolve() before Node.js 20.6.
       fileURLToPath(new URL("./fixtures/esm-web.mjs", import.meta.url))
     ], { stdio: "pipe" })
   })

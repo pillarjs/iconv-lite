@@ -22,6 +22,8 @@
 
 ### 🚀 Improvements
 
+- Support Node.js 20. The minimum was Node.js 22, although every encoding already gave the same output on Node.js 20. `require("iconv-lite")` works from Node.js 20.19 in that release line; use `import()` in earlier versions.
+
 - Speed up `invalidCharHandler` in UTF-8, UTF-16, UTF-32 and `binary` about 5–9x for text with few or no invalid characters. Short UTF-32 text gains about 2x on the Web backend. Valid text between two invalid characters is now copied whole instead of character by character. `binary` text made only of invalid characters takes about 1.4x longer.
 
 - Parse longer hex and Base64 text faster on the Web backend, where `Uint8Array.fromHex()` and `Uint8Array.fromBase64()` exist. Base64 encodes about 1.7x faster at 256 characters and 7x at 65,536, and hex about 1.3x and 1.8x. A regular expression checked the text before the native methods, which already validate it.
