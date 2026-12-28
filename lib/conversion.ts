@@ -3,7 +3,8 @@ import type { Codec, CodecOptions, ConstructorCodec, EncodingDefinitions } from 
 import { canonicalizeEncoding } from "./utils.js"
 import { PrependBOM, StripBOM } from "./bom-handling.js"
 import { FatalDecoder } from "./fatal-decoder.js"
-import { createEncodeWebStream, createDecodeWebStream, toBytes } from "./web-streams.js"
+import { InputDecoder, toBytes } from "./decoder-input.js"
+import { createEncodeWebStream, createDecodeWebStream } from "./web-streams.js"
 
 // The conversion API on top of `backend` and `getCodec()`. Iconv adds the registry and label handling;
 // iconv-lite/codecs extends this class directly, so its bundles leave Iconv out.
@@ -128,14 +129,14 @@ export default abstract class Converter<Bytes extends Uint8Array = Uint8Array, A
     return encoder
   }
 
-  /** Creates and returns a low-level decoder stream. */
-  getDecoder (...args: [...Args, options?: DecodeOptions]): DecoderStream
-  getDecoder (encoding?: Encoding | DecodeOptions, options?: DecodeOptions): DecoderStream {
+  /** Creates and returns a low-level decoder stream, which accepts the same input as `decode()`. */
+  getDecoder (...args: [...Args, options?: DecodeOptions]): DecoderStream<ArrayBufferLike | ArrayBufferView>
+  getDecoder (encoding?: Encoding | DecodeOptions, options?: DecodeOptions): DecoderStream<ArrayBufferLike | ArrayBufferView> {
     const codec = this.getCodec(encoding as Encoding)
-    if (!options?.fatal) return this.#createDecoder(codec, options)
+    if (!options?.fatal) return new InputDecoder(this.#createDecoder(codec, options))
 
     const captured = { ...options }
-    return new FatalDecoder(() => this.#createDecoder(codec, captured))
+    return new InputDecoder(new FatalDecoder(() => this.#createDecoder(codec, captured)))
   }
 
   #createDecoder (codec: Codec<Bytes>, options: DecodeOptions | undefined): DecoderStream {

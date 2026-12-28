@@ -273,7 +273,7 @@ class SBCSDecoder {
     // Long ASCII runs decode natively: ASCII bytes are never invalid or replaced.
     // Checking the first run first keeps mixed text from paying for a full scan.
     const firstRun = Math.min(buf.length, ASCII_RUN_LENGTH)
-    if (firstRun >= NATIVE_ASCII_MIN_BYTES && this.#asciiCompatible && !Array.isArray(buf) && asciiPrefixLength(buf, firstRun) === firstRun) {
+    if (firstRun >= NATIVE_ASCII_MIN_BYTES && this.#asciiCompatible && asciiPrefixLength(buf, firstRun) === firstRun) {
       if (buf[buf.length - 1] < 0x80 && this.backend.isAscii?.(buf)) {
         return this.backend.decodeBytes(buf, "ascii")
       }

@@ -12,7 +12,7 @@ interface CodecMethods<Args extends [] | [label: string] = []> {
   encode(str: string, ...args: [...Args, options?: EncodeOptions]): Uint8Array;
   decode(bytes: ArrayBufferLike | ArrayBufferView, ...args: [...Args, options?: DecodeOptions]): string;
   getEncoder(...args: [...Args, options?: EncodeOptions]): EncoderStream<Uint8Array, false>;
-  getDecoder(...args: [...Args, options?: DecodeOptions]): DecoderStream;
+  getDecoder(...args: [...Args, options?: DecodeOptions]): DecoderStream<ArrayBufferLike | ArrayBufferView>;
   encodeWebStream(...args: [...Args, options?: EncodeOptions]): ReturnType<NamedCodec["encodeWebStream"]>;
   decodeWebStream(...args: [...Args, options?: DecodeOptions]): ReturnType<NamedCodec["decodeWebStream"]>;
 }

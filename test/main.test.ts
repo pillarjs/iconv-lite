@@ -350,7 +350,16 @@ describe("Misuse of the public API", function () {
       }
       for (const encoding of ["utf8", "utf16", "utf32", "utf7", "latin1", "gbk", "eucjp", "iso2022jp", "binary", "hex", "base64"]) {
         const expected = iconv.decode(bytes, encoding)
-        for (const input of inputs) expect(iconv.decode(input, encoding), `${encoding}, ${input.constructor.name}`).toBe(expected)
+        for (const input of inputs) {
+          const name = `${encoding}, ${input.constructor.name}`
+          expect(iconv.decode(input, encoding), name).toBe(expected)
+          for (const fatal of [false, true]) {
+            // The sample is invalid in some encodings.
+            if (fatal && expected.includes("\uFFFD")) continue
+            const decoder = iconv.getDecoder(encoding, { fatal })
+            expect(decoder.write(input) + (decoder.end() ?? ""), name).toBe(expected)
+          }
+        }
       }
     }
   })
@@ -360,6 +369,16 @@ describe("Misuse of the public API", function () {
       for (const encoding of ["utf8", "latin1", "gbk", "hex"]) {
         expect(() => iconv.decode(input as never, encoding)).toThrow(new TypeError("iconv-lite can only decode a BufferSource (ArrayBuffer or ArrayBuffer view)."))
       }
+    }
+  })
+
+  it("keeps the state of a decoder after input that is not a BufferSource", function () {
+    for (const fatal of [false, true]) {
+      const decoder = iconv.getDecoder("gbk", { fatal })
+      expect(decoder.write(Uint8Array.of(0xD6).buffer)).toBe("")
+      for (const input of ["text", null, [0xD0]]) expect(() => decoder.write(input as never)).toThrow(/BufferSource/)
+      expect(decoder.write(new DataView(Uint8Array.of(0xD0).buffer))).toBe("中")
+      expect(decoder.end() ?? "").toBe("")
     }
   })
 

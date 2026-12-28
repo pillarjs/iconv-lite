@@ -6,7 +6,7 @@
 
 - Reject characters above U+00FF when encoding to `binary`. They used to lose data without an error: `encode("€", "binary")` returned `AC`, the low byte of U+20AC. They now throw a `TypeError`, since [isomorphic encode](https://infra.spec.whatwg.org/#isomorphic-encode) is only defined up to U+00FF. To replace them, use `invalidCharHandler`. The check adds about 10 ns per call. On Node.js, long text that V8 stores as two bytes per character takes up to 6x longer, about 25 µs instead of 4.5 µs for 65,536 characters.
 
-- Throw a `TypeError` when `decode()` gets something other than an `ArrayBuffer` or a view, as `TextDecoder` does. Plain arrays such as `[0x61]` worked in some encodings and failed in others; use `Uint8Array.from(array)`. Views with wider elements, such as `Uint16Array`, now decode their bytes in every encoding.
+- Throw a `TypeError` when `decode()` or the `write()` of a decoder from `getDecoder()` gets something other than an `ArrayBuffer` or a view, as `TextDecoder` does. Plain arrays such as `[0x61]` worked in some encodings and failed in others; use `Uint8Array.from(array)`. Views with wider elements, such as `Uint16Array`, now decode their bytes in every encoding.
 
 - Start over when a decoder from `getDecoder()` throws with `fatal`, as the Encoding Standard [now requires](https://github.com/whatwg/encoding/pull/369) of `TextDecoder`. The next `write()` decodes only its own bytes and handles a BOM again. Before, each encoding behaved differently: GBK, EUC-JP and other multibyte decoders kept the unread bytes of the failed chunk, ISO-2022-JP stayed in its character set, and UTF-32 could misread or reject everything that followed. For example, after `FF 42 81` failed in GBK, writing `41 42` returned `B丄B`; it now returns `AB`. To keep the text around an error, decode without `fatal`. `decode()` and streams are unaffected.
 
@@ -28,7 +28,7 @@
 
 ### 🚀 Improvements
 
-- Decode an `ArrayBuffer`, a `SharedArrayBuffer` or any view of one with `decode()`, as `TextDecoder` does. For example, `iconv.decode(await response.arrayBuffer(), "win1252")` needs no `new Uint8Array()`. Before, the result depended on the encoding: UTF-8 worked, Windows-1252 returned wrong text without an error, and GBK threw a `RangeError`.
+- Decode an `ArrayBuffer`, a `SharedArrayBuffer` or any view of one with `decode()` and `getDecoder()`, as `TextDecoder` does. For example, `iconv.decode(await response.arrayBuffer(), "win1252")` needs no `new Uint8Array()`. Before, the result depended on the encoding: UTF-8 worked, Windows-1252 returned wrong text without an error, and GBK threw a `RangeError`.
 
 - Support Node.js 20. The minimum was Node.js 22, although every encoding already gave the same output on Node.js 20. `require("iconv-lite")` works from Node.js 20.19 in that release line; use `import()` in earlier versions.
 
