@@ -21,7 +21,7 @@ iconv.addEncoding({ "my-alias": "windows1251" })
 iconv.addEncoding({ "my-variant": { type: "cp950", encodeSkipVals: [0xa2cc] } })
 ```
 
-A built-in alias goes in the data file that defines its encoding: `encodings/sbcs-data.ts`, `encodings/dbcs-data.ts`, `encodings/whatwg-aliases.ts` for WHATWG labels, or the generator for generated encodings.
+A built-in alias goes in the data file that defines its encoding: `encodings/sbcs-data.ts`, `encodings/dbcs-data.ts`, `encodings/whatwg-aliases.ts` for WHATWG labels, or the generator for generated encodings. `test/whatwg-labels.test.ts` checks every WHATWG label against the standard's list.
 
 ## Adding a single-byte encoding
 

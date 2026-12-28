@@ -34,4 +34,8 @@ git add test/external/wpt
 
 Every test in `encoding/` that the runners support runs, so a new upstream test runs as soon as the pin moves. [`corpus.ts`](./corpus.ts) lists the ones they can't run and why.
 
-The mapping tables in [`data/`](./data) come from the Encoding Standard. CI checks them for updates weekly; to refresh them, run `node test/wpt/gen-indexes.ts`.
+The mapping tables and labels in [`data/`](./data) come from the Encoding Standard. CI checks them for updates weekly; to refresh them, run `node test/wpt/gen-indexes.ts`.
+
+## Labels
+
+WPT's `textdecoder-labels` test checks only that iconv-lite accepts each label: the shim takes the encoding name from WPT's own table. [`whatwg-labels.test.ts`](../whatwg-labels.test.ts), part of `npm test`, checks that each label reaches the codec of its encoding.
