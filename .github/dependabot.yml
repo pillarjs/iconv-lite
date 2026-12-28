@@ -31,3 +31,9 @@ updates:
         applies-to: security-updates
         patterns:
           - "*"
+
+  # The Web Platform Tests in test/external/wpt
+  - package-ecosystem: gitsubmodule
+    directory: /
+    schedule:
+      interval: weekly

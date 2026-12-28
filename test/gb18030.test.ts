@@ -2,7 +2,7 @@ import { expect } from "vitest"
 import utils from "./helpers/utils.js"
 const iconv = utils.requireIconv()
 
-// From the vendored WPT gb18030-decoder.any.js, including the edges of both gaps.
+// From the WPT gb18030-decoder.any.js, including the edges of both gaps.
 const pointerBoundaries: [number, string, string][] = [
   [0, "81 30 81 30", "\u0080"],
   [7457, "81 35 f4 37", "\uE7C7"], // GB18030-2005 exception to the ranges table.

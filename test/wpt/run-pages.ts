@@ -8,8 +8,7 @@ import path from "node:path"
 import vm from "node:vm"
 import { createRequire } from "node:module"
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads"
-
-const upstream = path.join(import.meta.dirname, "upstream")
+import { upstream } from "./corpus.ts"
 
 function findPages (dir: string): string[] {
   return fs.readdirSync(dir, { withFileTypes: true }).flatMap((entry) => {

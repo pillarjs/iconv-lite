@@ -1,4 +1,2 @@
-# Vendored Web Platform Tests and WHATWG index data — keep byte-identical to
-# upstream (always LF) so they don't drift on Windows checkouts.
-test/wpt/upstream/** text eol=lf
+# WHATWG index data — always LF, so it doesn't drift on Windows checkouts.
 test/wpt/data/** text eol=lf

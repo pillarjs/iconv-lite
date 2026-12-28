@@ -1,0 +1,49 @@
+name: Update WHATWG indexes
+
+on:
+  workflow_dispatch:
+  schedule:
+    - cron: '0 5 * * 1' # Weekly, Monday 05:00 UTC
+
+permissions:
+  contents: write
+  pull-requests: write
+
+jobs:
+  update-indexes:
+    name: Refresh WHATWG index tables
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v7
+
+      - name: Setup Node.js
+        uses: actions/setup-node@v7
+        with:
+          node-version: 'lts/*'
+
+      - name: Refresh WHATWG index tables
+        run: node test/wpt/gen-indexes.ts
+
+      - name: Check for changes in the tables
+        id: check
+        run: |
+          if [ -n "$(git status --porcelain -- test/wpt/data)" ]; then
+            echo "changed=true" >> "$GITHUB_OUTPUT"
+          else
+            echo "changed=false" >> "$GITHUB_OUTPUT"
+          fi
+
+      - name: Create Pull Request
+        if: steps.check.outputs.changed == 'true'
+        uses: gr2m/create-or-update-pull-request-action@v1
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
+        with:
+          commit-message: 'test: update WHATWG index tables'
+          title: 'test: update WHATWG index tables'
+          body: >
+            This auto-generated PR refreshes the WHATWG index tables under
+            `test/wpt/data/`. Check out the Web Platform Tests with
+            `node test/wpt/checkout.ts`, then run `npm run test:wpt` to see how
+            iconv-lite conforms to them.
+          branch: bot/update-whatwg-indexes

@@ -9,8 +9,8 @@ import vm from "node:vm"
 import { createRequire } from "node:module"
 import { Worker, isMainThread, parentPort, workerData } from "node:worker_threads"
 import { metaScripts } from "./run-window.ts"
+import { upstream } from "./corpus.ts"
 
-const upstream = path.join(import.meta.dirname, "upstream")
 const streamsDir = path.join(upstream, "encoding", "streams")
 
 const REALM_TESTS = fs.readdirSync(streamsDir).filter((f) => f.endsWith(".any.js")).sort()

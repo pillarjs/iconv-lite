@@ -1,12 +1,11 @@
 import { execFileSync } from "node:child_process"
-// Runs the vendored WPT encoding tests against iconv-lite and emits a Markdown
+// Runs the WPT encoding tests against iconv-lite and emits a Markdown
 // conformance report (per-file pass/fail + sample failing tests). Consumed by
 // .github/workflows/wpt-conformance.yml to open/update a tracking issue.
 //
 //   node test/wpt/report.ts
 //   WPT_BACKEND=web node test/wpt/report.ts
 
-import path from "path"
 import wptRunner from "wpt-runner"
 import setup, { backend } from "./shim.ts"
 import { WINDOW_TESTS, isWindowTest, runWindowTest } from "./run-window.ts"
@@ -14,6 +13,7 @@ import { runDecodeCompare } from "./decode-compare.ts"
 import { isRealmTest, runRealmTests } from "./run-realm.ts"
 import { runCrashTests } from "./run-crash.ts"
 import { runPageTests } from "./run-pages.ts"
+import { upstream, isUnsupportedTest } from "./corpus.ts"
 import pkg from "../../package.json" with { type: "json" }
 const { version } = pkg
 
@@ -27,7 +27,6 @@ function iconvCommit () {
   }
 }
 
-const wptRoot = path.join(import.meta.dirname, "upstream")
 const MAX_LISTED = 15 // cap failing-test names listed per file
 
 // Test names can contain control chars / line separators (e.g. api-invalid-label
@@ -71,11 +70,11 @@ const reporter = {
 // jsdom runs the `.any.js` API tests; mapping tests run via the vm
 // runner below. The server-backed variants (?XMLHttpRequest,
 // ?document) and the legacy-mb iframe tests remain TODO (need the WPT server).
-wptRunner(wptRoot, {
+wptRunner(upstream, {
   rootURL: "/",
   setup,
   reporter,
-  filter: (testPath) => /\.any\.html$/.test(testPath) && !isWindowTest(testPath) && !isRealmTest(testPath)
+  filter: (testPath) => /\.any\.html$/.test(testPath) && !isWindowTest(testPath) && !isRealmTest(testPath) && !isUnsupportedTest(testPath)
 })
   .then(async () => {
     // Append the stream tests, run in iconv-lite's realm.

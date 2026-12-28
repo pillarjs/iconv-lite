@@ -6,6 +6,7 @@ import type { DecoderStream } from "iconv-lite"
 import fs from "fs"
 import path from "path"
 import vm from "vm"
+import { upstream } from "./corpus.ts"
 
 // WPT_BACKEND picks the entry point under test: "node" (default) or "web".
 export const backend = process.env.WPT_BACKEND || "node"
@@ -18,7 +19,7 @@ const { default: iconv } = backend === "web" ? await import("iconv-lite/web") : 
 // tests use, so `decoder.encoding` reports the spec's canonical name. The map is
 // only consulted for naming; whether a label is *accepted* is decided by iconv.
 function loadWhatwgLabels () {
-  const src = fs.readFileSync(path.join(import.meta.dirname, "upstream", "encoding", "resources", "encodings.js"), "utf8")
+  const src = fs.readFileSync(path.join(upstream, "encoding", "resources", "encodings.js"), "utf8")
   const ctx = { location: { search: "" } }
   vm.createContext(ctx)
   vm.runInContext(src, ctx)
