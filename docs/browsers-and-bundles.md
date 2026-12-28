@@ -13,7 +13,7 @@ For native browser modules, import `dist/lib/index-web.js` from a served copy of
 
 ## Smaller bundles
 
-`iconv-lite` and `iconv-lite/web` bundle every built-in encoding, about 90 kB minified and Brotli-compressed, because the encoding is a label chosen at runtime. When the encodings are known in advance, import them from `iconv-lite/codecs`, and bundlers leave out the rest: about 6 kB for UTF-8, 8 kB for Windows-1252 and 26 kB for GBK.
+`iconv-lite` and `iconv-lite/web` bundle every built-in encoding, about 85 kB minified and Brotli-compressed, because the encoding is a label chosen at runtime. When the encodings are known in advance, import them from `iconv-lite/codecs`, and Rollup, rolldown and Vite leave out the rest: about 3.4 kB for UTF-8, 4.9 kB for Windows-1252 and 21 kB for GBK. esbuild can't drop unused codecs, so it bundles all of them.
 
 ```javascript
 import * as codecs from 'iconv-lite/codecs';
