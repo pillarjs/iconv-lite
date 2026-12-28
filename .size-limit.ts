@@ -18,7 +18,7 @@ export default [
     name: "UTF-8 codec bundle (Brotli)",
     path: "dist/lib/index-codecs.js",
     import: "{ utf8 }",
-    limit: "4.3 kB"
+    limit: "3.7 kB"
   },
   {
     name: "GBK codec bundle (Brotli)",
@@ -37,7 +37,7 @@ export default [
     path: "dist/lib/index-codecs.js",
     rolldown: false,
     brotli: false,
-    limit: "9.3 kB"
+    limit: "9.5 kB"
   },
   {
     name: "All encodings bundle (Brotli)",

@@ -3,7 +3,6 @@ import type { Backend } from "iconv-lite"
 import assert from "assert"
 import fs from "fs"
 import vm from "vm"
-import encodings from "../encodings/internal.js"
 
 // Keep byte-method overrides in a separate context; esm.node.test.ts checks the
 // native module graph without Node globals.
@@ -31,11 +30,11 @@ describe("Web backend byte-method fallbacks", function () {
         ["hex", "80ff".repeat(128), Array.from({ length: 256 }, (_, i) => i % 2 ? 0xff : 0x80)],
         ["base64", "gICA".repeat(512), new Array(1536).fill(0x80)]
       ] as const) {
-        const codec = new encodings._internal({ encodingName: encoding })
-        const encoder = codec.createEncoder({}, new Iconv(backend))
+        const iconv = new Iconv(backend)
+        const encoder = iconv.getEncoder(encoding)
         const output = [...encoder.write(text)!, ...(encoder.end() || [])]
         assert.deepStrictEqual(output, bytes)
-        const decoder = codec.createDecoder({}, new Iconv(backend))
+        const decoder = iconv.getDecoder(encoding)
         assert.strictEqual(decoder.write(new Bytes(bytes)) + (decoder.end() || ""), text)
       }
 
