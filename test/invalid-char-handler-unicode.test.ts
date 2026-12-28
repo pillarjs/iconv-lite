@@ -91,14 +91,15 @@ describe("invalidCharHandler (Unicode and binary)", function () {
     })
   }
 
-  it("applies replacements to binary instead of truncating unrepresentable characters", function () {
+  it("applies replacements to binary instead of rejecting unrepresentable characters", function () {
     const calls: unknown[] = []
     const result = iconv.encode("ÿ世🙂", "binary", {
       invalidCharHandler (char: string, index: number) { calls.push([char, index]); return index === 1 ? "!!" : "" }
     })
     expect(Array.from(result!)).toStrictEqual([0xFF, 0x21, 0x21])
     expect(calls).toStrictEqual([["世", 1], ["🙂", 2]])
-    expect(iconv.encode("世🙂", "binary", { invalidCharHandler () {} })).toStrictEqual(iconv.encode("世🙂", "binary"))
+    expect(() => iconv.encode("a世🙂", "binary", { invalidCharHandler () {} })).toThrow("Invalid character \"世\" in binary at index 1")
+    expect(iconv.encode("世", "binary", { invalidCharHandler: () => true })).toBeNull()
     expect(() => iconv.encode("世", "binary", { invalidCharHandler: () => "🙂" })).toThrowError(/Replacement .* cannot be encoded/)
   })
 

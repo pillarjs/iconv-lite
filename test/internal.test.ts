@@ -90,12 +90,23 @@ describe("Internal codecs", function () {
     expect(decoder.write(utils.bytes("61"))).toBe("a")
   })
 
-  it("uses the low byte of each UTF-16 code unit for binary", function () {
-    expect(utils.hex(iconv.encode("\u0100\u0180\u01FF😱", "binary"))).toBe("00 80 ff 3d 31")
+  it("round-trips every byte through binary", function () {
     const bytes = Uint8Array.from({ length: 256 }, (_, i) => i)
     const text = Array.from(bytes, byte => String.fromCharCode(byte)).join("")
     expect(iconv.decode(bytes, "binary")).toBe(text)
     expect(utils.hex(iconv.encode(text, "binary"))).toBe(utils.hex(utils.bytes(bytes)))
+  })
+
+  it("rejects characters above U+00FF in binary", function () {
+    for (const [text, char, index] of [["Ā", "Ā", 0], ["aÿ€", "€", 2], ["ab😱", "😱", 2], ["a\uD800", "\uD800", 1], ["é".repeat(5000) + "中a", "中", 5000]] as const) {
+      const message = `Invalid character ${JSON.stringify(char)} in binary at index ${index}`
+      expect(() => iconv.encode(text, "binary")).toThrow(new TypeError(message))
+    }
+    const encoder = iconv.getEncoder("binary")
+    expect(utils.hex(encoder.write("é"))).toBe("e9")
+    expect(() => encoder.write("a€")).toThrow("Invalid character \"€\" in binary at index 1")
+    expect(utils.hex(encoder.write("ÿ"))).toBe("ff")
+    expect(encoder.end()).toBeUndefined()
   })
 
   it("encodes Base64 across every chunk boundary, including missing padding", function () {

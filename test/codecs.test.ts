@@ -19,7 +19,7 @@ describe("iconv-lite/codecs", function () {
   it("converts like the registered label on the Web backend", function () {
     for (const [name, codec] of named) {
       const label = keys[name] ?? name
-      const text = name === "hex" || name === "base64" ? "abcd" : sample
+      const text = ["binary", "hex", "base64"].includes(name) ? "abcd" : sample
       const bytes = codec.encode(text)
       expect(bytes.constructor, name).toBe(Uint8Array)
       expect(bytes, name).toStrictEqual(web.encode(text, label))

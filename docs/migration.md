@@ -65,7 +65,7 @@ Every label of 0.7 still works, but these follow the [Encoding Standard](https:/
 | `koi8-u` | KOI8-RU | Byte `AE` decodes to `ў`, not `╝` | `cp21866` |
 | `macintosh` | The standard's table | Byte `DB` decodes to `€`, not `¤` | `macroman` |
 
-If you used `latin1` to turn bytes into a string and back, use `cp28591` or `binary`. They differ on characters above U+00FF: `cp28591` encodes them to `?`, and `binary` keeps their low byte.
+If you used `latin1` to turn bytes into a string and back, use `cp28591` or `binary`. They differ on characters above U+00FF: `cp28591` encodes them to `?`, and `binary` throws a `TypeError`.
 
 ### UTF-16
 
@@ -113,6 +113,10 @@ Characters that now encode to `?` still decode. To find or replace them, use [`i
 const invalidCharHandler = char => ({ "-": "+", _: "/" })[char]
 iconv.encode(base64url, "base64", { invalidCharHandler })
 ```
+
+### Binary
+
+`encode(text, "binary")` kept only the low byte of characters above U+00FF. It now throws a `TypeError`. If you need the old bytes on Node.js, use `Buffer.from(text, "latin1")`. To replace those characters, use [`invalidCharHandler`](./options.md#invalidcharhandlerchar-index).
 
 ### Decoding invalid or unusual input
 

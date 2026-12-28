@@ -21,7 +21,7 @@ Runs when encoding would replace a character. `index` counts code points in the 
 | Handler result | Behavior |
 | --- | --- |
 | A string | Encode that text instead; `""` omits the character. |
-| `false` or `undefined` | Keep the default replacement bytes. |
+| `false` or `undefined` | Keep the default: replacement bytes, or an error in `binary`, hex and Base64. |
 | `true` | Discard the current write and return `null`. |
 | Throw an error | Propagate the error to the caller or stream. |
 
