@@ -6,6 +6,8 @@
 
 - Start over when a decoder from `getDecoder()` throws with `fatal`, as the Encoding Standard [now requires](https://github.com/whatwg/encoding/pull/369) of `TextDecoder`. The next `write()` decodes only its own bytes and handles a BOM again. Before, each encoding behaved differently: GBK, EUC-JP and other multibyte decoders kept the unread bytes of the failed chunk, ISO-2022-JP stayed in its character set, and UTF-32 could misread or reject everything that followed. For example, after `FF 42 81` failed in GBK, writing `41 42` returned `B丄B`; it now returns `AB`. To keep the text around an error, decode without `fatal`. `decode()` and streams are unaffected.
 
+- Stop exporting `iconv-lite/encodings/*.js`. These files are now internal, so they can change without breaking applications. Importing `iconv-lite` already loads every encoding. To list them, use `getEncodings()`; to import only some, use `iconv-lite/codecs`; to extend a double-byte encoding, use the new `extraChars` option of `addEncoding()`.
+
 - Remove `toEncoding()` and `fromEncoding()`, the original names of `encode()` and `decode()`. They were undocumented aliases of the same functions, so rename the calls: the arguments and results are the same.
 
 - Stop encoding Big5 characters to Hong Kong Supplementary Character Set (HKSCS) codes with a lead byte below `A1`, as the Encoding Standard requires. The 3,837 characters that exist only there, such as `À` (`88 59`) and the sequence `Ê̄` (`88 62`), now encode as `?` or reach `invalidCharHandler`. Browsers and other WHATWG encoders already reject them. Decoding is unchanged, and HKSCS codes with a lead byte from `A1` up, such as `FA 40` (`𠕇`), still encode.
@@ -24,6 +26,8 @@
 
 - Support Node.js 20. The minimum was Node.js 22, although every encoding already gave the same output on Node.js 20. `require("iconv-lite")` works from Node.js 20.19 in that release line; use `import()` in earlier versions.
 
+- Extend a double-byte encoding with your own characters through `extraChars` in `addEncoding()`. For example, `{ big5pua: { type: "cp950", extraChars: [["fa40", "\uE000", 62]] } }` adds private-use characters to CP950. Before, you had to import its table and copy its other settings.
+
 - Speed up `invalidCharHandler` in UTF-8, UTF-16, UTF-32 and `binary` about 5–9x for text with few or no invalid characters. Short UTF-32 text gains about 2x on the Web backend. Valid text between two invalid characters is now copied whole instead of character by character. `binary` text made only of invalid characters takes about 1.4x longer.
 
 - Parse longer hex and Base64 text faster on the Web backend, where `Uint8Array.fromHex()` and `Uint8Array.fromBase64()` exist. Base64 encodes about 1.7x faster at 256 characters and 7x at 65,536, and hex about 1.3x and 1.8x. A regular expression checked the text before the native methods, which already validate it.
@@ -34,7 +38,7 @@
 
 - Shrink the published package from 465 kB to 444 kB unpacked, even with `iconv-lite/codecs` added, and `iconv-lite/web` from 88.5 kB to 85.2 kB after Brotli compression. The GBK, GB18030 and EUC-KR tables now compute the ideographs and Hangul syllables they hold in Unicode order instead of storing them. Type declarations no longer describe internal encoder and decoder classes: the `createEncoder()` and `createDecoder()` methods of built-in codecs return the public `EncoderStream` and `DecoderStream` types. Conversion output is unchanged.
 
-- Declare `"sideEffects": false`, so bundlers drop the modules an application doesn't use. `iconv-lite/encodings/internal.js` now has named exports only, like the other codec modules.
+- Declare `"sideEffects": false`, so bundlers drop the modules an application doesn't use.
 
 - Speed up UTF-7 and UTF-7-IMAP for short text, their main use. On Node.js, 6–12 characters encode about 4–14x faster, because output uses pooled buffers and UTF-7-IMAP no longer joins two results. Input shorter than 64 bytes decodes about 1.2–1.6x faster on both backends. Output buffers also reserve less memory: at most 3 bytes per character in UTF-7 and 4 in UTF-7-IMAP, instead of 5.
 

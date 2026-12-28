@@ -186,6 +186,53 @@ describe("External encodings", function () {
   })
 })
 
+describe("Extending a double-byte encoding with extraChars", function () {
+  const extraChars = [["fa40", "\uE000", 62], ["faa1", "\uE03F", 93]]
+
+  it("adds private-use characters to CP950 and keeps the rest of it", function () {
+    const instance = new Iconv(defaultIconv.backend)
+    const text = "中文 十═ \uE000\uE03E\uE03F\uE09C"
+    const builtin = "a4a4a4e520a451f9f920"
+    instance.addEncoding({ big5pua: { type: "cp950", extraChars } })
+    expect(utils.hex(instance.encode(text, "big5pua")).replaceAll(" ", "")).toBe(builtin + "fa40fa7efaa1fafe")
+    expect(instance.decode(instance.encode(text, "big5pua"), "big5pua")).toBe(text)
+    // CP950 itself doesn't change.
+    expect(utils.hex(instance.encode(text, "cp950")).replaceAll(" ", "")).toBe(builtin + "3f3f3f3f")
+    expect(instance.decode(utils.bytes("fa 40"), "cp950")).toBe("\uFFFD@")
+  })
+
+  it("encodes characters added where Big5 only decodes", function () {
+    const instance = new Iconv(defaultIconv.backend)
+    instance.addEncoding({ big5pua: { type: "big5", extraChars: [["8140", "\uEEB8", 62]] } })
+    expect(utils.hex(instance.encode("\uEEB8\uEEF6", "big5pua"))).toBe("81 40 81 7e")
+    // Other codes with a lead byte below A1 still only decode, as in Big5.
+    expect(instance.decode(utils.bytes("88 59"), "big5pua")).toBe("À")
+    expect(utils.hex(instance.encode("À", "big5pua"))).toBe("3f")
+  })
+
+  it("streams the added characters one byte at a time", function () {
+    const instance = new Iconv(defaultIconv.backend)
+    instance.addEncoding({ big5pua: { type: "cp950", extraChars } })
+    const decoder = instance.getDecoder("big5pua", { fatal: true })
+    let text = ""
+    for (const byte of [0x41, 0xFA, 0x40, 0xA4, 0xA4]) text += decoder.write(utils.bytes([byte]))
+    expect(text + (decoder.end() ?? "")).toBe("A\uE000中")
+  })
+
+  it("replaces a built-in mapping, and extends an alias or another extension", function () {
+    const instance = new Iconv(defaultIconv.backend)
+    instance.addEncoding({
+      "sjis-custom": { type: "sjis", extraChars: [["82a0", "Ω"]] },
+      "sjis-custom-2": { type: "sjis-custom", extraChars: [["82a2", "Ж"]] }
+    })
+    const bytes = utils.bytes("82 a0 82 a2")
+    expect(instance.decode(bytes, "sjis")).toBe("あい")
+    expect(instance.decode(bytes, "sjis-custom")).toBe("Ωい")
+    // The options of the outer definition replace the inner ones, as in any layered definition.
+    expect(instance.decode(bytes, "sjis-custom-2")).toBe("あЖ")
+  })
+})
+
 describe("Malformed custom tables", function () {
   const ascii = ["0", "\u0000", 127]
   const gb18030 = dbcsData.gb18030 as { table: () => unknown[] }
@@ -197,6 +244,7 @@ describe("Malformed custom tables", function () {
     ["a lone surrogate in a row", { type: "_dbcs", table: () => [ascii, ["8140", "\uD840x"]] }, "Incorrect surrogate pair"],
     ["a hole in a generated row", { type: "_dbcs", table: () => [ascii, ["8140", "中", null]] }, "Incorrect type 'object'"],
     ["a row that runs past its lead byte", { type: "_dbcs", table: () => [ascii, ["81f0", "中".repeat(17)]] }, "too long"],
+    ["an extra pair that starts with an assigned byte", { type: "cp950", extraChars: [["4140", "中"]] }, "Overwrite byte"],
     ["a GB18030 variant with a two-byte code where four-byte codes start", { ...gb18030, table: () => [...gb18030.table(), ["8130", "中"]] }, "gb18030 decode tables conflict at byte 2"],
     ["a GB18030 variant with a three-byte code where four-byte codes start", { ...gb18030, table: () => [...gb18030.table(), ["813081", "中"]] }, "gb18030 decode tables conflict at byte 3"]
   ] as const) {

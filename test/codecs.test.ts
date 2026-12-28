@@ -1,7 +1,7 @@
 import { expect } from "vitest"
 import * as codecs from "iconv-lite/codecs"
 import web from "iconv-lite/web"
-import getEncodings from "iconv-lite/encodings/index.js"
+import getEncodings from "../encodings/index.js"
 
 // WHATWG names of codecs whose registry key differs.
 const keys: Record<string, string> = { big5: "big5hkscs", euckr: "cp949", ibm866: "cp866", koi8u: "koi8ru" }

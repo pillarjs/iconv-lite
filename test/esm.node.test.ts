@@ -31,9 +31,7 @@ describe("ES module entry points", function () {
         const assert = require("node:assert/strict")
         const { default: iconv, encode } = await import("iconv-lite")
         const { default: web } = await import("iconv-lite/web")
-        const { default: getEncodings } = await import("iconv-lite/encodings/index.js")
         assert.equal(encode, iconv.encode)
-        assert.equal(typeof getEncodings().utf8, "object")
         assert.notEqual(iconv, web)
         assert.equal(web.encode("hello", "utf8").constructor, Uint8Array)
         assert.equal("encodeStream" in web, false)
@@ -88,13 +86,6 @@ describe("ES module entry points", function () {
     `], { cwd: fileURLToPath(new URL("..", import.meta.url)), stdio: "pipe" })
   })
 
-  it("exports encoding modules", async function () {
-    const { default: getEncodings } = await import("iconv-lite/encodings/index.js")
-
-    assert.equal(typeof getEncodings, "function")
-    assert.ok("utf8" in getEncodings())
-  })
-
   it("exports package.json", async function () {
     const { default: packageJson } = await import("iconv-lite/package.json", { with: { type: "json" } })
     assert.equal(typeof packageJson, "object")
@@ -105,7 +96,7 @@ describe("ES module entry points", function () {
     // Check Node's package exports directly, outside Vitest's module resolver.
     execFileSync(process.execPath, ["--input-type=module", "-e", `
       import assert from "node:assert/strict"
-      for (const path of ["utils", "lib/index.js", "lib/iconv.js", "lib/utils.js", "backends/node.js", "backends/web.js"]) {
+      for (const path of ["utils", "lib/index.js", "lib/iconv.js", "lib/utils.js", "backends/node.js", "backends/web.js", "encodings", "encodings/index.js", "encodings/internal.js", "encodings/tables/cp950.js"]) {
         await assert.rejects(import("iconv-lite/" + path), { code: "ERR_PACKAGE_PATH_NOT_EXPORTED" })
       }
     `], { cwd: fileURLToPath(new URL("..", import.meta.url)), stdio: "pipe" })
