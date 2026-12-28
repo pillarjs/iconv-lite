@@ -102,5 +102,8 @@
         },
         "./encodings/*.js": "./dist/encodings/*.js",
         "./package.json": "./package.json"
+    },
+    "allowScripts": {
+        "iconv": true
     }
 }
