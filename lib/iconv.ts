@@ -73,11 +73,11 @@ export interface EncoderStream<Bytes extends Uint8Array = Buffer, CanCancel exte
   encode?(str: string): CanCancel extends true ? Bytes | null : Bytes;
 }
 
-export interface DecoderStream {
-  write(buf: Buffer | Uint8Array): string;
+export interface DecoderStream<Input extends ArrayBufferLike | ArrayBufferView = Uint8Array> {
+  write(buf: Input): string;
   end(): string | undefined;
   /** Optional complete-input fast path, used by decode() instead of write()/end(). */
-  decode?(buf: Buffer | Uint8Array): string;
+  decode?(buf: Input): string;
 }
 
 export interface Backend<Bytes extends Uint8Array = Uint8Array> {

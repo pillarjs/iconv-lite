@@ -73,7 +73,7 @@ With `fetch()`, read the body as bytes, never with `response.text()`:
 
 ```js
 const response = await fetch("https://example.com/")
-const body = iconv.decode(new Uint8Array(await response.arrayBuffer()), "win1252")
+const body = iconv.decode(await response.arrayBuffer(), "win1252")
 ```
 
 ## JavaScript strings are UTF-16

@@ -1,3 +1,4 @@
+import { runInNewContext } from "node:vm"
 import assert from "node:assert/strict"
 import { Buffer } from "node:buffer"
 import utils from "./helpers/utils.js"
@@ -24,5 +25,23 @@ describe("Node Buffer compatibility", function () {
 
   it("rejects Buffer input when encoding", function () {
     assert.throws(() => iconv.encode(Buffer.from("Hello £", "utf8") as never, "utf8"), TypeError)
+  })
+
+  it("decodes bytes created in another context, such as jsdom", async function () {
+    const inputs: Uint8Array[] = runInNewContext(`
+      const bytes = Uint8Array.of(0xD6, 0xD0)
+      const shared = new SharedArrayBuffer(2)
+      new Uint8Array(shared).set(bytes);
+      [bytes, bytes.buffer, shared, new DataView(bytes.buffer)]
+    `)
+    for (const input of inputs) {
+      expect(iconv.decode(input, "gbk")).toBe("中")
+      expect(iconv.getDecoder("gbk").write(input)).toBe("中")
+      const stream = iconv.decodeWebStream("gbk")
+      const text = new Response(stream.readable.pipeThrough(new TextEncoderStream())).text()
+      const writer = stream.writable.getWriter()
+      await Promise.all([writer.write(input), writer.close()])
+      expect(await text).toBe("中")
+    }
   })
 })

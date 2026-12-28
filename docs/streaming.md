@@ -40,6 +40,6 @@ const text = await new Response(response.body
 
 ## Low-level encoders and decoders
 
-`getEncoder()` and `getDecoder()` return objects with `write()` and `end()`. Consume the output of `end()` too: it flushes buffered characters.
+`getEncoder()` and `getDecoder()` return objects with `write()` and `end()`. Consume the output of `end()` too: it flushes buffered characters. The decoder's `write()` accepts any `ArrayBuffer` or view, like `decode()`.
 
 See [Incremental encoding](./options.md#incremental-encoding) for how `invalidCharHandler` behaves across writes.

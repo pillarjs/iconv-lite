@@ -188,7 +188,7 @@ class Iso2022JpEncoder<Bytes extends Uint8Array> {
 
 // Whether the ASCII state decodes every byte to itself. Checking the first byte alone rules out most Japanese text.
 function isPlainAscii (bytes: Uint8Array) {
-  return bytes[0] !== ESC && !Array.isArray(bytes) && !bytes.includes(ESC) && !bytes.includes(0x0E) && !bytes.includes(0x0F) &&
+  return bytes[0] !== ESC && !bytes.includes(ESC) && !bytes.includes(0x0E) && !bytes.includes(0x0F) &&
     asciiPrefixLength(bytes) === bytes.length
 }
 

@@ -3,6 +3,7 @@ import type { Codec, CodecOptions, ConstructorCodec, EncodingDefinitions } from 
 import { canonicalizeEncoding } from "./utils.js"
 import { PrependBOM, StripBOM } from "./bom-handling.js"
 import { FatalDecoder } from "./fatal-decoder.js"
+import { InputDecoder, toBytes } from "./decoder-input.js"
 import { createEncodeWebStream, createDecodeWebStream } from "./web-streams.js"
 
 // The conversion API on top of `backend` and `getCodec()`. Iconv adds the registry and label handling;
@@ -90,16 +91,17 @@ export default abstract class Converter<Bytes extends Uint8Array = Uint8Array, A
     return (trail && trail.length > 0) ? this.backend.concatByteResults([res, trail]) : res
   }
 
-  /** Decodes bytes into a `string`. */
-  decode (buf: Uint8Array, ...args: [...Args, options?: DecodeOptions]): string
-  decode (this: Converter<Bytes>, buf: Uint8Array, encoding?: Encoding | DecodeOptions, options?: DecodeOptions): string {
+  /** Decodes bytes into a `string`. Accepts any `ArrayBuffer`, `SharedArrayBuffer` or view of one, such as `Buffer`. */
+  decode (buf: ArrayBufferLike | ArrayBufferView, ...args: [...Args, options?: DecodeOptions]): string
+  decode (this: Converter<Bytes>, buf: ArrayBufferLike | ArrayBufferView, encoding?: Encoding | DecodeOptions, options?: DecodeOptions): string {
     if (typeof buf === "string") {
       throw new TypeError("iconv-lite can't decode() strings. Please pass Buffer or Uint8Array instead.")
     }
+    const bytes = buf instanceof Uint8Array ? buf : toBytes(buf)
     const decoder = this.#createDecoder(this.getCodec(encoding as Encoding), options)
     // Codecs with a complete-input path can avoid streaming buffers and copies.
-    if (decoder.decode) return decoder.decode(buf)
-    const res = decoder.write(buf)
+    if (decoder.decode) return decoder.decode(bytes)
+    const res = decoder.write(bytes)
     const trail = decoder.end()
 
     return trail ? (res + trail) : res
@@ -127,14 +129,14 @@ export default abstract class Converter<Bytes extends Uint8Array = Uint8Array, A
     return encoder
   }
 
-  /** Creates and returns a low-level decoder stream. */
-  getDecoder (...args: [...Args, options?: DecodeOptions]): DecoderStream
-  getDecoder (encoding?: Encoding | DecodeOptions, options?: DecodeOptions): DecoderStream {
+  /** Creates and returns a low-level decoder stream, which accepts the same input as `decode()`. */
+  getDecoder (...args: [...Args, options?: DecodeOptions]): DecoderStream<ArrayBufferLike | ArrayBufferView>
+  getDecoder (encoding?: Encoding | DecodeOptions, options?: DecodeOptions): DecoderStream<ArrayBufferLike | ArrayBufferView> {
     const codec = this.getCodec(encoding as Encoding)
-    if (!options?.fatal) return this.#createDecoder(codec, options)
+    if (!options?.fatal) return new InputDecoder(this.#createDecoder(codec, options))
 
     const captured = { ...options }
-    return new FatalDecoder(() => this.#createDecoder(codec, captured))
+    return new InputDecoder(new FatalDecoder(() => this.#createDecoder(codec, captured)))
   }
 
   #createDecoder (codec: Codec<Bytes>, options: DecodeOptions | undefined): DecoderStream {

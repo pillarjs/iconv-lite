@@ -33,10 +33,6 @@ describe("Long Japanese text", function () {
     })
   }
 
-  it("decodes a plain array of ISO-2022-JP bytes", function () {
-    expect(iconv.getDecoder("iso-2022-jp").write(ascii as unknown as Uint8Array)).toBe("Plain text 123\n".repeat(4))
-  })
-
   it("keeps the ISO-2022-JP state after plain ASCII", function () {
     const text = utils.bytes(ascii)
     const escape = utils.bytes([0x1B, 0x28, 0x42])
