@@ -43,6 +43,7 @@ function Utf7Decoder(options, codec) {
     this.iconv = codec.iconv;
     this.inBase64 = false;
     this.base64Accum = '';
+    this.sawBase64 = false;
 }
 
 var base64Regex = /[A-Za-z0-9\/+]/;
@@ -57,7 +58,8 @@ var plusChar = '+'.charCodeAt(0),
 Utf7Decoder.prototype.write = function(buf) {
     var res = "", lastI = 0,
         inBase64 = this.inBase64,
-        base64Accum = this.base64Accum;
+        base64Accum = this.base64Accum,
+        sawBase64 = this.sawBase64; // Whether the current run has any Base64 chars.
 
     // The decoder is more involved as we must handle chunks in stream.
 
@@ -68,10 +70,13 @@ Utf7Decoder.prototype.write = function(buf) {
                 res += this.iconv.decode(buf.slice(lastI, i), "ascii"); // Write direct chars.
                 lastI = i+1;
                 inBase64 = true;
+                sawBase64 = false;
             }
         } else { // We decode base64.
-            if (!base64Chars[buf[i]]) { // Base64 ended.
-                if (i == lastI && buf[i] == minusChar) {// "+-" -> "+"
+            if (base64Chars[buf[i]]) {
+                sawBase64 = true;
+            } else { // Base64 ended.
+                if (!sawBase64 && buf[i] == minusChar) {// "+-" -> "+"
                     res += "+";
                 } else {
                     var b64str = base64Accum + buf.slice(lastI, i).toString();
@@ -102,6 +107,7 @@ Utf7Decoder.prototype.write = function(buf) {
 
     this.inBase64 = inBase64;
     this.base64Accum = base64Accum;
+    this.sawBase64 = sawBase64;
 
     return res;
 }
@@ -113,6 +119,7 @@ Utf7Decoder.prototype.end = function() {
 
     this.inBase64 = false;
     this.base64Accum = '';
+    this.sawBase64 = false;
     return res;
 }
 
@@ -219,6 +226,7 @@ function Utf7IMAPDecoder(options, codec) {
     this.iconv = codec.iconv;
     this.inBase64 = false;
     this.base64Accum = '';
+    this.sawBase64 = false;
 }
 
 var base64IMAPChars = base64Chars.slice();
@@ -227,7 +235,8 @@ base64IMAPChars[','.charCodeAt(0)] = true;
 Utf7IMAPDecoder.prototype.write = function(buf) {
     var res = "", lastI = 0,
         inBase64 = this.inBase64,
-        base64Accum = this.base64Accum;
+        base64Accum = this.base64Accum,
+        sawBase64 = this.sawBase64; // Whether the current run has any Base64 chars.
 
     // The decoder is more involved as we must handle chunks in stream.
     // It is forgiving, closer to standard UTF-7 (for example, '-' is optional at the end).
@@ -239,10 +248,13 @@ Utf7IMAPDecoder.prototype.write = function(buf) {
                 res += this.iconv.decode(buf.slice(lastI, i), "ascii"); // Write direct chars.
                 lastI = i+1;
                 inBase64 = true;
+                sawBase64 = false;
             }
         } else { // We decode base64.
-            if (!base64IMAPChars[buf[i]]) { // Base64 ended.
-                if (i == lastI && buf[i] == minusChar) { // "&-" -> "&"
+            if (base64IMAPChars[buf[i]]) {
+                sawBase64 = true;
+            } else { // Base64 ended.
+                if (!sawBase64 && buf[i] == minusChar) { // "&-" -> "&"
                     res += "&";
                 } else {
                     var b64str = base64Accum + buf.slice(lastI, i).toString().replace(/,/g, '/');
@@ -273,6 +285,7 @@ Utf7IMAPDecoder.prototype.write = function(buf) {
 
     this.inBase64 = inBase64;
     this.base64Accum = base64Accum;
+    this.sawBase64 = sawBase64;
 
     return res;
 }
@@ -284,6 +297,7 @@ Utf7IMAPDecoder.prototype.end = function() {
 
     this.inBase64 = false;
     this.base64Accum = '';
+    this.sawBase64 = false;
     return res;
 }
 

@@ -4,6 +4,21 @@ var assert = require('assert'),
 // These tests are mostly from https://github.com/kkaefer/utf7
 // In case of ambiguity, we do the same as iconv. For example, we encode "optional direct" characters, but leave spaces and \n\r\t as-is.
 
+// Decodes `input` split in two at every position, and one byte at a time.
+function assertSplitsDecodeTo(input, enc, expected) {
+    var buf = new Buffer(input);
+    function decode(chunks) {
+        var decoder = iconv.getDecoder(enc);
+        return chunks.map(function(chunk) { return decoder.write(chunk); }).join("") + (decoder.end() || "");
+    }
+    var bytes = [];
+    for (var i = 0; i < buf.length; i++) {
+        assert.equal(decode([buf.slice(0, i), buf.slice(i)]), expected, input + " split at " + i);
+        bytes.push(buf.slice(i, i + 1));
+    }
+    assert.equal(decode(bytes), expected, input + " byte by byte");
+}
+
 describe("UTF-7 codec", function() {
     it("encodes correctly", function() {
         // Examples from RFC 2152.
@@ -85,6 +100,13 @@ describe("UTF-7 codec", function() {
         assert.equal(iconv.decode(new Buffer("+AMAA4A!Next"), 'utf-7'), "\u00c0\u00e0!Next");
 
     });
+
+    it("decodes the same when split across chunks", function() {
+        assertSplitsDecodeTo("x+ImIDkQ-.", "utf-7", "x\u2262\u0391.");
+        assertSplitsDecodeTo("+ZeVnLIqe-", "utf-7", "\u65E5\u672C\u8A9E");
+        assertSplitsDecodeTo("a+-b", "utf-7", "a+b");
+        assertSplitsDecodeTo("+--", "utf-7", "+-");
+    });
 });
 
 describe("UTF-7-IMAP codec", function() {
@@ -128,5 +150,12 @@ describe("UTF-7-IMAP codec", function() {
 
         // & sign around non-ASCII chars
         assert.equal(iconv.decode(new Buffer('&AOQ-&-&AOQ-&-&AOQ-'), 'utf-7-imap'), '\u00E4&\u00E4&\u00E4');
+    });
+
+    it("decodes the same when split across chunks", function() {
+        assertSplitsDecodeTo("x&ImIDkQ-.", "utf-7-imap", "x\u2262\u0391.");
+        assertSplitsDecodeTo("&ZeVnLIqe-", "utf-7-imap", "\u65E5\u672C\u8A9E");
+        assertSplitsDecodeTo("a&-b", "utf-7-imap", "a&b");
+        assertSplitsDecodeTo("&--", "utf-7-imap", "&-");
     });
 });

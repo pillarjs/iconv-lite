@@ -1,3 +1,8 @@
+# Unreleased
+
+  * Fix lost characters when a UTF-7 or UTF-7-IMAP sequence is split across chunks (by @ConnorDev1337)
+
+
 # 0.4.24 / 2018-08-22
 
   * Added MIK encoding (#196, by @Ivan-Kalatchev)
