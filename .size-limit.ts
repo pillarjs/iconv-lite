@@ -29,7 +29,7 @@ export default [
   {
     name: "All codecs bundle (Brotli)",
     path: "dist/lib/index-codecs.js",
-    limit: "84.4 kB"
+    limit: "84.3 kB"
   },
   {
     // Generated code, published whole even when bundlers drop the codecs.
