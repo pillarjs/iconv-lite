@@ -43,6 +43,32 @@ describe("BOM Handling", function () {
     expect(iconv.decode(body, "utf7")).toBe(sampleStr)
   })
 
+  it("strips the BOM of short UTF-7 text without a closing \"-\"", function () {
+    for (const [encoding, text] of [["utf7", "+/v8AYQ"], ["utf7imap", "&,v8AYQ"]]) {
+      const input = utils.bytes(new TextEncoder().encode(text))
+      for (const fatal of [false, true]) {
+        let calls = 0
+        expect(iconv.decode(input, encoding, { fatal })).toBe("a")
+        expect(iconv.decode(input, encoding, { fatal, stripBOM: () => { calls++ } })).toBe("a")
+        expect(calls).toBe(1)
+        expect(iconv.decode(input, encoding, { fatal, stripBOM: false })).toBe(strBOM + "a")
+      }
+    }
+  })
+
+  it("strips only the first BOM of UTF-7 text that ends in an open run", function () {
+    const decoder = iconv.getDecoder("utf7")
+    const write = (text: string) => decoder.write(utils.bytes(new TextEncoder().encode(text)))
+    expect(write("b+/v8")).toBe("b")
+    expect(decoder.end()).toBe(strBOM)
+    expect(write("+/v8")).toBe("")
+    expect(decoder.end()).toBe("")
+  })
+
+  it("keeps a U+FEFF replacement text at the end of the input", function () {
+    expect(iconv.decode(utils.bytes([0xE3, 0x81]), "cesu8", { defaultCharUnicode: strBOM })).toBe(strBOM)
+  })
+
   it("adds UTF-8 BOM when addBOM=true", function () {
     const body = utils.concatBufs([utf8BOM, utils.bytes(new TextEncoder().encode(sampleStr))])
     expect(iconv.encode(sampleStr, "utf8", { addBOM: true })).toStrictEqual(body)

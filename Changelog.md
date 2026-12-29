@@ -1,3 +1,9 @@
+## Unreleased
+
+### 🐞 Bug fixes
+
+- Strip the BOM of short UTF-7 and UTF-7-IMAP text whose last Base64 run has no closing `-`, which [RFC 2152](https://www.rfc-editor.org/rfc/rfc2152) allows at the end of the input. The decoder returns such text only when it ends, and the BOM was not checked there: `+/v8AYQ` decoded to `"\uFEFFa"` and now decodes to `"a"`. The `stripBOM` callback also runs.
+
 ## 1.1.0
 
 ### 🚀 Improvements

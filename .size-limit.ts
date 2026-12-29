@@ -24,7 +24,7 @@ export default [
     name: "GBK codec bundle (Brotli)",
     path: "dist/lib/index-codecs.js",
     import: "{ gbk }",
-    limit: "21.1 kB"
+    limit: "21.2 kB"
   },
   {
     name: "All codecs bundle (Brotli)",
@@ -56,6 +56,6 @@ export default [
     path: "dist/**/*",
     rolldown: false,
     brotli: false,
-    limit: "440.8 kB"
+    limit: "440.9 kB"
   }
 ] satisfies SizeLimitConfig
