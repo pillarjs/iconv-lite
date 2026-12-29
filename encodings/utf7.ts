@@ -169,15 +169,24 @@ class Utf7IMAPCodec {
   get bomAware () { return true }
 }
 
-// Stateless: every run shifts in and out within one write().
+// Every run shifts in and out within one write(), so a trailing high surrogate waits for its pair.
 class Utf7Encoder<Bytes extends Uint8Array> {
   declare backend: Backend<Bytes>
+  #highSurrogate = ""
 
   constructor (backend: Backend<Bytes>) {
     this.backend = backend
   }
 
   write (str: string) {
+    str = this.#highSurrogate + str
+    const end = (str.charCodeAt(str.length - 1) & 0xFC00) === 0xD800 ? str.length - 1 : str.length
+    this.#highSurrogate = str.slice(end)
+    return this.encode(str.slice(0, end))
+  }
+
+  // A complete input has nothing to wait for.
+  encode (str: string) {
     const length = str.length
     // Worst case: single shifted characters between direct ones, 6 bytes for every 2, such as "+AOk-a".
     const out = this.backend.allocBytes(length * 3 + 2)
@@ -219,7 +228,11 @@ class Utf7Encoder<Bytes extends Uint8Array> {
     return this.backend.bytesToResult(out, pos)
   }
 
-  end (): undefined {}
+  end () {
+    const str = this.#highSurrogate
+    this.#highSurrogate = ""
+    return str ? this.encode(str) : undefined
+  }
 }
 
 // RFC 3501: only printable ASCII is direct, and every run ends with "-".

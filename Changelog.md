@@ -1,3 +1,9 @@
+## Unreleased
+
+### 🐞 Bug fixes
+
+- Keep a surrogate pair together when two writes to a UTF-7 encoder or encoder stream split it. Each half was written in its own Base64 run: `"😀"` encoded to `+2D0-+3gA-`, which glibc rejects and Python decodes to two unpaired surrogates. It now encodes to `+2D3eAA-`, as `encode()` does. The encoder keeps a trailing high surrogate until the next nonempty write or `end()`, so also use the bytes that `end()` returns.
+
 ## 1.1.0
 
 ### 🚀 Improvements

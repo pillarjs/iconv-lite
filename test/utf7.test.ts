@@ -196,6 +196,22 @@ describe("UTF-7 codec", function () {
     }
   })
 
+  it("keeps a surrogate pair in one run when a write splits it", function () {
+    const encoder = iconv.getEncoder("utf-7")
+    const chunks = [encoder.write("a\uD83D"), encoder.write(""), encoder.write("\uDE00b"), encoder.end() ?? utils.bytes("")]
+    expect(utils.concatBufs(chunks)).toStrictEqual(buf("a+2D3eAA-b"))
+    expect(encoder.end()).toBe(undefined)
+  })
+
+  it("keeps an unpaired high surrogate at the end of a write", function () {
+    const encoder = iconv.getEncoder("utf-7")
+    expect(encoder.write("a\uD83D")).toStrictEqual(buf("a"))
+    expect(encoder.write("b\uD83D")).toStrictEqual(buf("+2D0-b"))
+    expect(encoder.end()).toStrictEqual(buf("+2D0-"))
+    expect(encoder.end()).toBe(undefined)
+    expect(enc("é\uD83D", "utf-7")).toBe("+AOnYPQ-")
+  })
+
   it("replaces ill-formed runs the same way at every chunk boundary", function () {
     const long = "AGEAYgBj".repeat(50)
     for (const [encoding, shift] of [["utf-7", "+"], ["utf-7-imap", "&"]] as const) {

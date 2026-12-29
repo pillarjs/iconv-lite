@@ -9,7 +9,7 @@ export default [
   {
     name: "Node bundle (Brotli)",
     path: "dist/lib/index-node.js",
-    limit: "86.2 kB",
+    limit: "86.3 kB",
     // Select the Node backend and leave Node's built-in modules external.
     modifyRolldownConfig: config => ({ ...config, platform: "node" })
   },
@@ -42,20 +42,20 @@ export default [
   {
     name: "All encodings bundle (Brotli)",
     path: "dist/encodings/index.js",
-    limit: "83.4 kB"
+    limit: "83.6 kB"
   },
   {
     name: "Published encodings and declarations",
     path: "dist/encodings/**/*",
     rolldown: false,
     brotli: false,
-    limit: "362.3 kB"
+    limit: "362.7 kB"
   },
   {
     name: "Published JavaScript and declarations",
     path: "dist/**/*",
     rolldown: false,
     brotli: false,
-    limit: "440.8 kB"
+    limit: "441.2 kB"
   }
 ] satisfies SizeLimitConfig
