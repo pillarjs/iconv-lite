@@ -59,7 +59,6 @@ export class StripBOM {
   }
 
   end () {
-    // UTF-7 can hold the whole text, BOM included, until here. With BOM_BYTES, a U+FEFF is replacement text.
     const mayStartWithBOM = !this.pass && this.decoder[BOM_BYTES] === undefined
     // The next write starts a new text, which may have its own BOM.
     this.pass = false
