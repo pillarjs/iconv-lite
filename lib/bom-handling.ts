@@ -53,22 +53,22 @@ export class StripBOM {
     }
     if (!res) { return res }
 
-    res = this.#strip(res)
+    res = this.#stripBOM(res)
     this.pass = true
     return res
   }
 
   end () {
     // UTF-7 can hold the whole text, BOM included, until here. With BOM_BYTES, a U+FEFF is replacement text.
-    const first = !this.pass && this.decoder[BOM_BYTES] === undefined
+    const mayStartWithBOM = !this.pass && this.decoder[BOM_BYTES] === undefined
     // The next write starts a new text, which may have its own BOM.
     this.pass = false
     this.#bomOffset = 0
     const res = this.decoder.end()
-    return first && res ? this.#strip(res) : res
+    return mayStartWithBOM && res ? this.#stripBOM(res) : res
   }
 
-  #strip (res: string) {
+  #stripBOM (res: string) {
     if (res[0] !== BOMChar) return res
     if (typeof this.options.stripBOM === "function") { this.options.stripBOM() }
     return res.slice(1)
