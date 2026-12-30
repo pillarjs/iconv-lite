@@ -169,7 +169,7 @@ class Utf7IMAPCodec {
   get bomAware () { return true }
 }
 
-// Every run shifts in and out within one write(), so a trailing high surrogate waits for its pair.
+// Every run shifts in and out within one write().
 class Utf7Encoder<Bytes extends Uint8Array> {
   declare backend: Backend<Bytes>
   #highSurrogate = ""
@@ -185,7 +185,6 @@ class Utf7Encoder<Bytes extends Uint8Array> {
     return this.encode(str.slice(0, end))
   }
 
-  // A complete input has nothing to wait for.
   encode (str: string) {
     const length = str.length
     // Worst case: single shifted characters between direct ones, 6 bytes for every 2, such as "+AOk-a".
